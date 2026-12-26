@@ -1,0 +1,6 @@
+.DS_Store
+*.env
+data/
+*.db
+*.db-*
+bin/
