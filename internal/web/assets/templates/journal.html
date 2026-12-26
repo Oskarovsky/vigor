@@ -25,13 +25,15 @@
   {{end}}
   {{end}}
 
-  <div class="sec-row"><h2 class="sec">Treningi</h2><a class="btn sm" href="/workouts/new">+ Dodaj</a></div>
+  <div class="sec-row"><h2 class="sec">Historia treningów</h2><a class="btn sm" href="/stats">📊 Statystyki</a></div>
+  {{$m := ""}}
   {{range $d.Workouts}}
+  {{if ne (month .Date) $m}}{{$m = month .Date}}<div class="month">{{$m}}</div>{{end}}
   <a class="wk" href="/workouts/{{.ID}}">
     <span class="wk-ic">{{.KindInfo.Icon}}</span>
     <span class="wk-body">
       <span class="wk-title">{{.Title}}</span>
-      <span class="wk-meta">{{datePL .Date}}{{if .DurationMin}} · {{hours .DurationMin}}{{end}}{{if .ExCount}} · {{.ExCount}} ćw.{{end}}</span>
+      <span class="wk-meta">{{datePL .Date}}{{if .DurationMin}} · {{hours .DurationMin}}{{end}}{{if .ExCount}} · {{.ExCount}} ćw.{{end}}{{if .Calories}} · {{if .CaloriesAuto}}~{{end}}{{.Calories}} kcal{{end}}</span>
       {{if .PlanTitle.Valid}}<span class="tag">🗂️ {{.PlanTitle.String}}</span>{{end}}
     </span>
     {{if .Feeling}}<span class="wk-feel" title="{{.FeelingLabel}}">{{.FeelingIcon}}</span>{{end}}
@@ -47,6 +49,7 @@
     </div>
   </div>
   {{end}}
+  {{if $d.More}}<a class="btn block" href="/?all=1">Pokaż starsze treningi</a>{{end}}
 </main>
 {{template "tabs" .}}
 </body></html>

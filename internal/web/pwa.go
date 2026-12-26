@@ -3,7 +3,7 @@ package web
 import "net/http"
 
 // Wersja pamięci podręcznej service workera — podbij po zmianie plików w static/.
-const swVersion = "vigor-v1"
+const swVersion = "vigor-v2"
 
 func (s *Server) manifest(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/manifest+json")

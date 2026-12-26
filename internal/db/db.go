@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS users (
 	name          TEXT NOT NULL DEFAULT '',
 	is_coach      INTEGER NOT NULL DEFAULT 0,
 	ai_prefs      TEXT NOT NULL DEFAULT '',     -- ostatni profil do generatora AI (JSON)
+	weight_kg     REAL NOT NULL DEFAULT 0,      -- waga ciała z profilu (zapas do kalorii)
 	created_at    TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -70,10 +71,16 @@ CREATE TABLE IF NOT EXISTS workouts (
 	date         TEXT NOT NULL,                 -- YYYY-MM-DD
 	title        TEXT NOT NULL DEFAULT '',
 	kind         TEXT NOT NULL DEFAULT 'sila',
-	duration_min INTEGER NOT NULL DEFAULT 0,
+	duration_min INTEGER NOT NULL DEFAULT 0,    -- cały trening
+	work_min     INTEGER NOT NULL DEFAULT 0,    -- czas pracy (bez przerw)
 	feeling      INTEGER NOT NULL DEFAULT 0,    -- 0 brak, 1..5
 	notes        TEXT NOT NULL DEFAULT '',
+	weight_before REAL NOT NULL DEFAULT 0,      -- waga ciała przed (kg, 0 = brak)
+	weight_after  REAL NOT NULL DEFAULT 0,      -- waga ciała po
+	calories     INTEGER NOT NULL DEFAULT 0,    -- kcal
+	calories_auto INTEGER NOT NULL DEFAULT 1,   -- 1 = szacunek aplikacji, 0 = wpisane ręcznie
 	plan_id      INTEGER REFERENCES plans(id) ON DELETE SET NULL,
+	plan_day     TEXT NOT NULL DEFAULT '',      -- dzień planu, z którego startował trening
 	created_at   TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_workouts_user_date ON workouts(user_id, date);
@@ -86,8 +93,14 @@ CREATE TABLE IF NOT EXISTS workout_exercises (
 	sets       INTEGER NOT NULL DEFAULT 0,
 	reps       INTEGER NOT NULL DEFAULT 0,
 	weight_kg  REAL NOT NULL DEFAULT 0,
-	note       TEXT NOT NULL DEFAULT ''
+	note       TEXT NOT NULL DEFAULT '',
+	-- Co było w planie (gdy trening startował z planu) — do porównania plan vs wykonanie.
+	from_plan         INTEGER NOT NULL DEFAULT 0,
+	planned_sets      INTEGER NOT NULL DEFAULT 0,
+	planned_reps      INTEGER NOT NULL DEFAULT 0,
+	planned_weight_kg REAL NOT NULL DEFAULT 0
 );
+CREATE INDEX IF NOT EXISTS idx_wex_name ON workout_exercises(name COLLATE NOCASE);
 CREATE INDEX IF NOT EXISTS idx_wex_workout ON workout_exercises(workout_id);
 
 CREATE TABLE IF NOT EXISTS notes (

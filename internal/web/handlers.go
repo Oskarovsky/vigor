@@ -5,6 +5,7 @@ import (
 	"errors"
 	"html/template"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -70,6 +71,13 @@ func funcMap() template.FuncMap {
 			return template.HTML(strings.ReplaceAll(template.HTMLEscapeString(s), "\n", "<br>"))
 		},
 		"datePL": datePL,
+		"dateShort": func(s string) string { // "2026-10-20" → "20 października 2026"
+			t, err := time.Parse("2006-01-02", s)
+			if err != nil {
+				return s
+			}
+			return strconv.Itoa(t.Day()) + " " + monthsPL[t.Month()-1] + " " + strconv.Itoa(t.Year())
+		},
 		"seq": func(n int) []int {
 			out := make([]int, n)
 			for i := range out {
@@ -77,16 +85,25 @@ func funcMap() template.FuncMap {
 			}
 			return out
 		},
-		"hours": func(min int) string {
-			if min < 60 {
-				return strconv.Itoa(min) + " min"
+		"hours": hoursText,
+		"pct": func(a, b int) int {
+			if b == 0 {
+				return 0
 			}
-			h, m := min/60, min%60
-			if m == 0 {
-				return strconv.Itoa(h) + " h"
-			}
-			return strconv.Itoa(h) + " h " + strconv.Itoa(m) + " min"
+			return a * 100 / b
 		},
+		"pctX":   func(x float64) string { return strconv.FormatFloat(x/320*100, 'f', 2, 64) },
+		"pctY":   func(y float64) string { return strconv.FormatFloat(y/120*100, 'f', 2, 64) },
+		"round1": func(v float64) float64 { return float64(int(v*10+0.5)) / 10 },
+		"month": func(date string) string {
+			t, err := time.Parse("2006-01-02", date)
+			if err != nil {
+				return ""
+			}
+			return monthsNom[t.Month()-1] + " " + strconv.Itoa(t.Year())
+		},
+		"tons":         tonText,
+		"kcal":         func(v int) string { return strconv.Itoa(v) + " kcal" },
 		"inc":          func(i int) int { return i + 1 },
 		"mins":         func() []int { return []int{20, 30, 45, 60, 75, 90, 120} },
 		"newEx":        func() models.Exercise { return models.Exercise{} },
@@ -110,6 +127,19 @@ func funcMap() template.FuncMap {
 		},
 	}
 }
+
+func hoursText(min int) string {
+	if min < 60 {
+		return strconv.Itoa(min) + " min"
+	}
+	h, m := min/60, min%60
+	if m == 0 {
+		return strconv.Itoa(h) + " h"
+	}
+	return strconv.Itoa(h) + " h " + strconv.Itoa(m) + " min"
+}
+
+func urlQuery(s string) string { return url.QueryEscape(s) }
 
 var monthsPL = []string{"stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca",
 	"sierpnia", "września", "października", "listopada", "grudnia"}
@@ -191,10 +221,19 @@ func (s *Server) doLogout(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) journal(w http.ResponseWriter, r *http.Request) {
 	uid := s.auth.UserID(r)
-	workouts, _ := db.ListWorkouts(s.d, uid, 50)
+	limit := 40
+	if r.URL.Query().Get("all") == "1" {
+		limit = 1000
+	}
+	workouts, _ := db.ListWorkouts(s.d, uid, limit+1)
+	more := len(workouts) > limit
+	if more {
+		workouts = workouts[:limit]
+	}
 	pinned, _ := db.PinnedNotes(s.d, uid)
 	s.render(w, r, "journal", page{Title: "Dziennik", Nav: "journal", Data: map[string]any{
 		"Workouts": workouts,
+		"More":     more,
 		"Pinned":   pinned,
 		"Stats":    db.WorkoutStats(s.d, uid, s.today()),
 		"Today":    s.today().Format("2006-01-02"),
@@ -210,6 +249,7 @@ type workoutForm struct {
 	Plans     []models.Plan
 	IsNew     bool
 	PlanDay   string
+	BodyKg    float64 // ostatnia znana waga (podpowiedź w polu „waga przed")
 }
 
 func readExercises(r *http.Request) []models.Exercise {
@@ -227,10 +267,18 @@ func readExercises(r *http.Request) []models.Exercise {
 		if n == "" {
 			continue
 		}
-		out = append(out, models.Exercise{
+		e := models.Exercise{
 			Name: n, Sets: atoi(get("ex_sets", i)), Reps: atoi(get("ex_reps", i)),
 			WeightKg: parseKg(get("ex_weight", i)), Note: clip(get("ex_note", i), 300),
-		})
+		}
+		// Ukryte pola: co było w planie (wiersz dodany ze „Start z planu").
+		if get("ex_from_plan", i) == "1" {
+			e.FromPlan = true
+			e.PlannedSets = atoi(get("ex_psets", i))
+			e.PlannedReps = atoi(get("ex_preps", i))
+			e.PlannedWeightKg = parseKg(get("ex_pweight", i))
+		}
+		out = append(out, e)
 		if len(out) >= 60 {
 			break
 		}
@@ -246,8 +294,26 @@ func (s *Server) readWorkout(r *http.Request) models.Workout {
 		Title:       clip(r.FormValue("title"), 120),
 		Kind:        models.ValidWorkoutKind(r.FormValue("kind")),
 		DurationMin: min(atoi(r.FormValue("duration_min")), 24*60),
+		WorkMin:     min(atoi(r.FormValue("work_min")), 24*60),
 		Feeling:     min(atoi(r.FormValue("feeling")), 5),
 		Notes:       clip(r.FormValue("notes"), 5000),
+		PlanDay:     clip(r.FormValue("plan_day"), 60),
+	}
+	if kg := parseKg(r.FormValue("weight_before")); kg < 400 {
+		w.WeightBefore = kg
+	}
+	if kg := parseKg(r.FormValue("weight_after")); kg < 400 {
+		w.WeightAfter = kg
+	}
+	// Kalorie: wpisane ręcznie (np. z zegarka) albo szacunek z rodzaju, czasu i wagi ciała.
+	if kcal := min(atoi(r.FormValue("calories")), 20000); kcal > 0 {
+		w.Calories, w.CaloriesAuto = kcal, false
+	} else {
+		body := w.WeightBefore
+		if body <= 0 {
+			body = db.BodyWeight(s.d, w.UserID)
+		}
+		w.Calories, w.CaloriesAuto = models.EstimateCalories(w.Kind, w.DurationMin, body), true
 	}
 	if p := atoi64(r.FormValue("plan_id")); p > 0 {
 		w.PlanID = sql.NullInt64{Int64: p, Valid: true}
@@ -261,7 +327,7 @@ func (s *Server) readWorkout(r *http.Request) models.Workout {
 func (s *Server) workoutNew(w http.ResponseWriter, r *http.Request) {
 	uid := s.auth.UserID(r)
 	plans, _ := db.ListPlans(s.d, uid)
-	f := workoutForm{IsNew: true, Plans: plans, Workout: models.Workout{
+	f := workoutForm{IsNew: true, Plans: plans, BodyKg: db.BodyWeight(s.d, uid), Workout: models.Workout{
 		Date: validDate(r.URL.Query().Get("date"), s.today().Format("2006-01-02")), Kind: "sila",
 	}}
 	// Start z planu: kopiujemy ćwiczenia wybranego dnia planu.
@@ -269,6 +335,7 @@ func (s *Server) workoutNew(w http.ResponseWriter, r *http.Request) {
 		if p, items, err := db.GetPlan(s.d, uid, pid); err == nil {
 			day := r.URL.Query().Get("day")
 			f.PlanDay = day
+			f.Workout.PlanDay = day
 			f.Workout.PlanID = sql.NullInt64{Int64: p.ID, Valid: true}
 			f.Workout.Title = p.Title
 			if day != "" {
@@ -278,6 +345,7 @@ func (s *Server) workoutNew(w http.ResponseWriter, r *http.Request) {
 				if day == "" || it.DayLabel == day {
 					f.Exercises = append(f.Exercises, models.Exercise{
 						Name: it.Exercise, Sets: it.Sets, Reps: it.Reps, WeightKg: it.WeightKg, Note: it.Note,
+						FromPlan: true, PlannedSets: it.Sets, PlannedReps: it.Reps, PlannedWeightKg: it.WeightKg,
 					})
 				}
 			}
@@ -297,14 +365,13 @@ func (s *Server) workoutCreate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) workoutView(w http.ResponseWriter, r *http.Request) {
-	wk, ex, err := db.GetWorkout(s.d, s.auth.UserID(r), idParam(r))
+	uid := s.auth.UserID(r)
+	wk, ex, err := db.GetWorkout(s.d, uid, idParam(r))
 	if err != nil {
 		s.notFound(w, r)
 		return
 	}
-	s.render(w, r, "workout_view", page{Title: wk.Title, Nav: "journal", Data: map[string]any{
-		"Workout": wk, "Exercises": ex,
-	}})
+	s.render(w, r, "workout_view", page{Title: wk.Title, Nav: "journal", Data: buildWorkoutView(s, uid, wk, ex)})
 }
 
 func (s *Server) workoutEdit(w http.ResponseWriter, r *http.Request) {
@@ -316,7 +383,7 @@ func (s *Server) workoutEdit(w http.ResponseWriter, r *http.Request) {
 	}
 	plans, _ := db.ListPlans(s.d, uid)
 	s.render(w, r, "workout_form", page{Title: "Edycja treningu", Nav: "journal", Data: workoutForm{
-		Workout: *wk, Exercises: ex, Plans: plans,
+		Workout: *wk, Exercises: ex, Plans: plans, BodyKg: db.BodyWeight(s.d, uid),
 	}})
 }
 
@@ -524,6 +591,10 @@ func (s *Server) profilePage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) profileSave(w http.ResponseWriter, r *http.Request) {
-	_ = db.UpdateProfile(s.d, s.auth.UserID(r), clip(r.FormValue("name"), 60), r.FormValue("is_coach") == "1")
+	kg := parseKg(r.FormValue("weight_kg"))
+	if kg > 400 {
+		kg = 0
+	}
+	_ = db.UpdateProfile(s.d, s.auth.UserID(r), clip(r.FormValue("name"), 60), r.FormValue("is_coach") == "1", kg)
 	http.Redirect(w, r, "/profile?ok=1", http.StatusSeeOther)
 }

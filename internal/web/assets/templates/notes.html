@@ -80,6 +80,7 @@
       {{template "csrf" .CSRF}}
       <label class="field"><span class="cap">Imię lub ksywka</span><input type="text" name="name" value="{{.User.Name}}" maxlength="60"></label>
       <label class="field"><span class="cap">E-mail</span><input type="email" value="{{.User.Email}}" disabled></label>
+      <label class="field"><span class="cap">Waga ciała (kg)</span><input type="text" name="weight_kg" value="{{nonzero .User.WeightKg}}" inputmode="decimal" placeholder="do szacowania kalorii"></label>
       <label class="check"><input type="checkbox" name="is_coach" value="1" {{if .User.IsCoach}}checked{{end}}> Jestem trenerem</label>
       <p class="muted small">Wkrótce: trener zobaczy treningi podopiecznych i ułoży im plany (ręcznie lub z AI).</p>
       <button class="btn primary block" type="submit">Zapisz</button>

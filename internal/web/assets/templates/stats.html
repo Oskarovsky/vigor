@@ -1,0 +1,133 @@
+{{define "barchart"}}
+<div class="chart">
+  <div class="bars">
+    {{range .}}<div class="b{{if .Now}} now{{end}}" tabindex="0" data-tip="tydz. od {{.Label}}: {{.Text}}" aria-label="tydzień od {{.Label}}: {{.Text}}"><i style="height:{{.Height}}%"></i></div>{{end}}
+  </div>
+  <div class="axis">{{range $i, $b := .}}{{if eq $i 0}}<span>{{$b.Label}}</span>{{end}}{{end}}<span>ten tydzień</span></div>
+</div>
+{{end}}
+
+{{define "linechart"}}
+<div class="chart line">
+  <div class="yax"><span>{{.Max}}</span><span>{{.Min}}</span></div>
+  <svg viewBox="0 0 {{.W}} {{.H}}" preserveAspectRatio="none" role="img" aria-label="Wykres: od {{.Min}} do {{.Max}}">
+    <line x1="0" y1="10" x2="{{.W}}" y2="10" class="grid"/><line x1="0" y1="110" x2="{{.W}}" y2="110" class="grid"/>
+    <path d="{{.Path}}" class="ln" vector-effect="non-scaling-stroke"/>
+  </svg>
+  <div class="dots">
+    {{range .Points}}<span class="dot" tabindex="0" style="left:{{pctX .X}}%;top:{{pctY .Y}}%" data-tip="{{.Label}}: {{.Text}}" aria-label="{{.Label}}: {{.Text}}"></span>{{end}}
+  </div>
+</div>
+{{end}}
+
+{{define "delta"}}<span class="delta {{.Dir}}">{{if eq .Dir "up"}}↑{{else if eq .Dir "down"}}↓{{else}}={{end}} {{if .Pct}}{{.Pct}}{{end}}</span>{{end}}
+
+{{define "stats"}}
+{{template "head" .}}
+<body>
+{{template "top" ""}}
+{{$d := .Data}}
+<main class="wrap">
+  <h1 class="page">Statystyki</h1>
+  <p class="sub">Razem {{$d.Total.Total}} treningów · seria {{$d.Total.Streak}} dni</p>
+
+  <h2 class="sec">Ostatnie 12 tygodni</h2>
+  <div class="card">
+    <div class="seg" data-seg>
+      <button type="button" class="on" data-show="p-count">Treningi</button>
+      <button type="button" data-show="p-min">Czas</button>
+      <button type="button" data-show="p-kcal">Kalorie</button>
+      <button type="button" data-show="p-vol">Tonaż</button>
+    </div>
+    <div data-panel="p-count">{{template "barchart" $d.BarsCount}}</div>
+    <div data-panel="p-min" hidden>{{template "barchart" $d.BarsMinutes}}</div>
+    <div data-panel="p-kcal" hidden>{{template "barchart" $d.BarsKcal}}</div>
+    <div data-panel="p-vol" hidden>{{template "barchart" $d.BarsVolume}}</div>
+    <details class="tbl"><summary>Pokaż tabelę</summary>
+      <table><thead><tr><th>Tydzień od</th><th>Tren.</th><th>Czas</th><th>kcal</th><th>Tonaż</th></tr></thead><tbody>
+      {{range $d.Weeks}}<tr><td>{{.Start}}</td><td>{{.Count}}</td><td>{{hours .Minutes}}</td><td>{{.Calories}}</td><td>{{tons .VolumeKg}}</td></tr>{{end}}
+      </tbody></table></details>
+  </div>
+
+  <h2 class="sec">{{$d.MonthName}} vs ten sam okres miesiąc wcześniej</h2>
+  <div class="cmp-grid">
+    {{with $d.Month.Count}}<div class="stat"><span>treningi</span><b>{{.Now}}</b>{{template "delta" .}}<small>wcześniej {{.Prev}}</small></div>{{end}}
+    {{with $d.Month.Minutes}}<div class="stat"><span>czas</span><b>{{.Now}}</b>{{template "delta" .}}<small>wcześniej {{.Prev}}</small></div>{{end}}
+    {{with $d.Month.WorkMin}}<div class="stat"><span>czas pracy</span><b>{{.Now}}</b>{{template "delta" .}}<small>wcześniej {{.Prev}}</small></div>{{end}}
+    {{with $d.Month.Calories}}<div class="stat"><span>kalorie</span><b>{{.Now}}</b>{{template "delta" .}}<small>wcześniej {{.Prev}}</small></div>{{end}}
+    {{with $d.Month.Volume}}<div class="stat"><span>tonaż</span><b>{{.Now}}</b>{{template "delta" .}}<small>wcześniej {{.Prev}}</small></div>{{end}}
+  </div>
+
+  <h2 class="sec">Waga ciała (6 mies.)</h2>
+  {{if $d.Weight}}
+  <div class="card">
+    {{template "linechart" $d.Weight}}
+    <details class="tbl"><summary>Pokaż tabelę</summary>
+      <table><thead><tr><th>Data</th><th>Waga</th></tr></thead><tbody>
+      {{range $d.Weights}}<tr><td>{{datePL .Date}}</td><td>{{kg .Kg}} kg</td></tr>{{end}}
+      </tbody></table></details>
+  </div>
+  {{else}}
+  <div class="card muted small">Wpisuj wagę przed treningiem, a pojawi się tu wykres.</div>
+  {{end}}
+
+  {{if $d.Kinds}}
+  <h2 class="sec">Rodzaje treningów (90 dni)</h2>
+  <div class="card">
+    {{range $d.Kinds}}
+    <div class="hbar">
+      <span class="hl">{{.Info.Icon}} {{.Info.Label}}</span>
+      <span class="ht"><i style="width:{{pct .Count $d.MaxKind}}%"></i></span>
+      <span class="hv">{{.Count}} · {{hours .Minutes}}</span>
+    </div>
+    {{end}}
+  </div>
+  {{end}}
+
+  <h2 class="sec">Ćwiczenia — postępy</h2>
+  {{range $d.Top}}
+  <a class="plan" href="/stats/exercise?name={{.Name}}">
+    <span class="plan-body"><span class="plan-title">{{.Name}}</span>
+      <span class="muted small">{{.Times}}× · ostatnio {{datePL .LastDate}}</span></span>
+    {{if .BestKg}}<span class="pill">rekord {{kg .BestKg}} kg</span>{{end}}
+  </a>
+  {{else}}
+  <div class="card muted small">Dodawaj ćwiczenia do treningów, a zobaczysz tu postępy każdego z nich.</div>
+  {{end}}
+</main>
+{{template "tabs" .}}
+</body></html>
+{{end}}
+
+{{define "exercise_stats"}}
+{{template "head" .}}
+<body>
+{{template "top" "/stats"}}
+{{$d := .Data}}
+<main class="wrap">
+  <h1 class="page">{{$d.Name}}</h1>
+  <p class="sub">{{$d.Times}}× od {{dateShort $d.Since}}</p>
+  <div class="stats three">
+    <div class="stat hot"><b>{{if $d.Best.WeightKg}}{{kg $d.Best.WeightKg}} kg{{else}}—{{end}}</b><span>rekord{{if $d.Best.Reps}} × {{$d.Best.Reps}}{{end}}</span></div>
+    <div class="stat"><b>{{if $d.OneRM}}~{{kg (round1 $d.OneRM)}} kg{{else}}—{{end}}</b><span>szac. max na 1 powt.</span></div>
+    <div class="stat"><b>{{template "delta" $d.Change}}</b><span>od pierwszego razu</span></div>
+  </div>
+  {{if $d.Chart}}{{if gt (len $d.Chart.Points) 1}}
+  <h2 class="sec">Najlepszy ciężar w kolejnych treningach</h2>
+  <div class="card">{{template "linechart" $d.Chart}}</div>
+  {{end}}{{end}}
+
+  <h2 class="sec">Historia</h2>
+  <div class="card list">
+    {{range $d.History}}
+    <a class="li" href="/workouts/{{.WorkoutID}}">
+      <div class="li-body"><b>{{datePL .Date}}</b>
+        <span>{{if .Summary}}{{.Summary}}{{else}}<span class="muted">bez liczb</span>{{end}}{{if .FromPlan}} <span class="muted small">(plan: {{if .PlannedSummary}}{{.PlannedSummary}}{{else}}—{{end}})</span>{{end}}</span>
+        {{if .Note}}<span class="muted small">{{.Note}}</span>{{end}}</div>
+    </a>
+    {{end}}
+  </div>
+</main>
+{{template "tabs" .}}
+</body></html>
+{{end}}

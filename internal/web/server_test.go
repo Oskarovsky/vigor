@@ -183,3 +183,64 @@ func TestPWAEndpoints(t *testing.T) {
 		}
 	}
 }
+
+func TestPlanVsActualAndStats(t *testing.T) {
+	ts, _ := newServer(t)
+	a := newClient(t, ts)
+	a.register("p@x.pl")
+
+	// Plan z dwoma ćwiczeniami w dniu A.
+	_, _, ppath := a.post("/plans", url.Values{"title": {"Siła"},
+		"it_day": {"Dzień A", "Dzień A"}, "it_exercise": {"Przysiad", "Wiosłowanie"},
+		"it_sets": {"5", "3"}, "it_reps": {"5", "10"}, "it_weight": {"80", "50"}, "it_note": {"", ""}}, "/plans/new")
+	pid := strings.TrimPrefix(ppath, "/plans/")
+
+	// Wcześniejszy trening z przysiadem (do porównania „poprzednio").
+	a.post("/workouts", url.Values{"kind": {"sila"}, "date": {"2026-12-01"}, "ex_name": {"przysiad"},
+		"ex_sets": {"5"}, "ex_reps": {"5"}, "ex_weight": {"75"}, "ex_note": {""},
+		"ex_from_plan": {"0"}, "ex_psets": {"0"}, "ex_preps": {"0"}, "ex_pweight": {"0"}}, "/workouts/new")
+
+	// Formularz startu z planu ma ukryte wartości planu.
+	_, form := a.get("/workouts/new?plan=" + pid + "&day=" + url.QueryEscape("Dzień A"))
+	if !strings.Contains(form, `name="ex_from_plan" value="1"`) || !strings.Contains(form, `name="plan_day" value="Dzień A"`) {
+		t.Fatal("start z planu bez danych planu")
+	}
+
+	// Wykonanie: przysiad ciężej niż plan, wiosłowanie pominięte; waga przed/po, kalorie auto.
+	_, body, wpath := a.post("/workouts", url.Values{"kind": {"sila"}, "date": {"2026-12-10"}, "plan_id": {pid},
+		"plan_day": {"Dzień A"}, "duration_min": {"60"}, "work_min": {"35"},
+		"weight_before": {"80,4"}, "weight_after": {"79,6"},
+		"ex_name": {"Przysiad"}, "ex_sets": {"5"}, "ex_reps": {"5"}, "ex_weight": {"85"}, "ex_note": {""},
+		"ex_from_plan": {"1"}, "ex_psets": {"5"}, "ex_preps": {"5"}, "ex_pweight": {"80"}}, "/workouts/new")
+	for _, want := range []string{"Plan vs wykonanie", "1 ponad plan", "1 pominięte", "Wiosłowanie",
+		"plan: 5 × 5 · 80 kg", "poprzednio", "5 × 5 · 75 kg", "~402", "(szacunek)", "35 min", "−0,8 kg"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("podgląd %s nie zawiera %q", wpath, want)
+		}
+	}
+
+	// Kalorie wpisane ręcznie nie są nadpisywane szacunkiem.
+	_, body, _ = a.post(wpath, url.Values{"kind": {"sila"}, "date": {"2026-12-10"}, "duration_min": {"60"},
+		"calories": {"510"}, "plan_id": {pid}, "plan_day": {"Dzień A"},
+		"ex_name": {"Przysiad"}, "ex_sets": {"5"}, "ex_reps": {"5"}, "ex_weight": {"85"}, "ex_note": {""},
+		"ex_from_plan": {"1"}, "ex_psets": {"5"}, "ex_preps": {"5"}, "ex_pweight": {"80"}}, wpath+"/edit")
+	if !strings.Contains(body, "510") || strings.Contains(body, "(szacunek)") {
+		t.Error("ręczne kalorie")
+	}
+
+	// Statystyki i historia ćwiczenia.
+	code, body := a.get("/stats")
+	if code != 200 || !strings.Contains(body, "Ostatnie 12 tygodni") || !strings.Contains(body, "Przysiad") {
+		t.Fatalf("statystyki: %d\n%s", code, body)
+	}
+	code, body = a.get("/stats/exercise?name=" + url.QueryEscape("PRZYSIAD"))
+	if code != 200 || !strings.Contains(body, "85 kg") || !strings.Contains(body, "2×") {
+		t.Fatalf("historia ćwiczenia: %d", code)
+	}
+	// Cudza historia ćwiczenia = 404.
+	b := newClient(t, ts)
+	b.register("q@x.pl")
+	if code, _ := b.get("/stats/exercise?name=Przysiad"); code != http.StatusNotFound {
+		t.Errorf("cudza historia: %d", code)
+	}
+}

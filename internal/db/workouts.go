@@ -15,7 +15,8 @@ var ErrNotFound = errors.New("nie znaleziono")
 
 const workoutSelect = `
 SELECT w.*, p.title AS plan_title,
-       (SELECT COUNT(*) FROM workout_exercises e WHERE e.workout_id = w.id) AS ex_count
+       (SELECT COUNT(*) FROM workout_exercises e WHERE e.workout_id = w.id) AS ex_count,
+       (SELECT COALESCE(SUM(e.sets * e.reps * e.weight_kg), 0) FROM workout_exercises e WHERE e.workout_id = w.id) AS volume_kg
 FROM workouts w LEFT JOIN plans p ON p.id = w.plan_id`
 
 // planForUser zwraca plan_id tylko, jeśli plan należy do użytkownika (inaczej NULL).
@@ -33,8 +34,10 @@ func planForUser(tx *sqlx.Tx, userID int64, planID sql.NullInt64) sql.NullInt64 
 
 func insertExercises(tx *sqlx.Tx, workoutID int64, ex []models.Exercise) error {
 	for i, e := range ex {
-		if _, err := tx.Exec(`INSERT INTO workout_exercises (workout_id, position, name, sets, reps, weight_kg, note)
-			VALUES (?, ?, ?, ?, ?, ?, ?)`, workoutID, i, e.Name, e.Sets, e.Reps, e.WeightKg, e.Note); err != nil {
+		if _, err := tx.Exec(`INSERT INTO workout_exercises (workout_id, position, name, sets, reps, weight_kg, note,
+			from_plan, planned_sets, planned_reps, planned_weight_kg) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			workoutID, i, e.Name, e.Sets, e.Reps, e.WeightKg, e.Note,
+			e.FromPlan, e.PlannedSets, e.PlannedReps, e.PlannedWeightKg); err != nil {
 			return err
 		}
 	}
@@ -47,9 +50,11 @@ func CreateWorkout(d *sqlx.DB, w models.Workout, ex []models.Exercise) (int64, e
 		return 0, err
 	}
 	defer tx.Rollback()
-	res, err := tx.Exec(`INSERT INTO workouts (user_id, date, title, kind, duration_min, feeling, notes, plan_id)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		w.UserID, w.Date, w.Title, w.Kind, w.DurationMin, w.Feeling, w.Notes, planForUser(tx, w.UserID, w.PlanID))
+	res, err := tx.Exec(`INSERT INTO workouts (user_id, date, title, kind, duration_min, work_min, feeling, notes,
+		weight_before, weight_after, calories, calories_auto, plan_id, plan_day)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		w.UserID, w.Date, w.Title, w.Kind, w.DurationMin, w.WorkMin, w.Feeling, w.Notes,
+		w.WeightBefore, w.WeightAfter, w.Calories, w.CaloriesAuto, planForUser(tx, w.UserID, w.PlanID), w.PlanDay)
 	if err != nil {
 		return 0, err
 	}
@@ -66,9 +71,11 @@ func UpdateWorkout(d *sqlx.DB, w models.Workout, ex []models.Exercise) error {
 		return err
 	}
 	defer tx.Rollback()
-	res, err := tx.Exec(`UPDATE workouts SET date = ?, title = ?, kind = ?, duration_min = ?, feeling = ?, notes = ?, plan_id = ?
+	res, err := tx.Exec(`UPDATE workouts SET date = ?, title = ?, kind = ?, duration_min = ?, work_min = ?, feeling = ?,
+		notes = ?, weight_before = ?, weight_after = ?, calories = ?, calories_auto = ?, plan_id = ?, plan_day = ?
 		WHERE id = ? AND user_id = ?`,
-		w.Date, w.Title, w.Kind, w.DurationMin, w.Feeling, w.Notes, planForUser(tx, w.UserID, w.PlanID), w.ID, w.UserID)
+		w.Date, w.Title, w.Kind, w.DurationMin, w.WorkMin, w.Feeling, w.Notes, w.WeightBefore, w.WeightAfter,
+		w.Calories, w.CaloriesAuto, planForUser(tx, w.UserID, w.PlanID), w.PlanDay, w.ID, w.UserID)
 	if err != nil {
 		return err
 	}

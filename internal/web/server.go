@@ -91,6 +91,9 @@ func (s *Server) Routes() http.Handler {
 		r.Post("/notes/{id}/pin", s.notePin)
 		r.Post("/notes/{id}/delete", s.noteDelete)
 
+		r.Get("/stats", s.statsPage)
+		r.Get("/stats/exercise", s.exerciseStats)
+
 		r.Get("/profile", s.profilePage)
 		r.Post("/profile", s.profileSave)
 	})

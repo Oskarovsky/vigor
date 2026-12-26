@@ -8,13 +8,14 @@ import (
 )
 
 type User struct {
-	ID           int64  `db:"id"`
-	Email        string `db:"email"`
-	PasswordHash string `db:"password_hash"`
-	Name         string `db:"name"`
-	IsCoach      bool   `db:"is_coach"`
-	AIPrefs      string `db:"ai_prefs"`
-	CreatedAt    string `db:"created_at"`
+	ID           int64   `db:"id"`
+	Email        string  `db:"email"`
+	PasswordHash string  `db:"password_hash"`
+	Name         string  `db:"name"`
+	IsCoach      bool    `db:"is_coach"`
+	AIPrefs      string  `db:"ai_prefs"`
+	WeightKg     float64 `db:"weight_kg"`
+	CreatedAt    string  `db:"created_at"`
 }
 
 func (u User) DisplayName() string {
@@ -69,20 +70,72 @@ func ValidNoteKind(k string) string {
 }
 
 type Workout struct {
-	ID          int64         `db:"id"`
-	UserID      int64         `db:"user_id"`
-	Date        string        `db:"date"`
-	Title       string        `db:"title"`
-	Kind        string        `db:"kind"`
-	DurationMin int           `db:"duration_min"`
-	Feeling     int           `db:"feeling"` // 0 = brak, 1..5
-	Notes       string        `db:"notes"`
-	PlanID      sql.NullInt64 `db:"plan_id"`
-	CreatedAt   string        `db:"created_at"`
+	ID           int64         `db:"id"`
+	UserID       int64         `db:"user_id"`
+	Date         string        `db:"date"`
+	Title        string        `db:"title"`
+	Kind         string        `db:"kind"`
+	DurationMin  int           `db:"duration_min"`
+	WorkMin      int           `db:"work_min"`
+	Feeling      int           `db:"feeling"` // 0 = brak, 1..5
+	Notes        string        `db:"notes"`
+	WeightBefore float64       `db:"weight_before"`
+	WeightAfter  float64       `db:"weight_after"`
+	Calories     int           `db:"calories"`
+	CaloriesAuto bool          `db:"calories_auto"`
+	PlanID       sql.NullInt64 `db:"plan_id"`
+	PlanDay      string        `db:"plan_day"`
+	CreatedAt    string        `db:"created_at"`
 
 	// Pola wyliczane (z JOIN/podzapytań).
 	PlanTitle sql.NullString `db:"plan_title"`
 	ExCount   int            `db:"ex_count"`
+	VolumeKg  float64        `db:"volume_kg"` // tonaż: suma serie × powt. × kg
+}
+
+// WeightDiff: zmiana wagi ciała po treningu (ujemna = spadek); ok=false, gdy brak danych.
+func (w Workout) WeightDiff() (float64, bool) {
+	if w.WeightBefore > 0 && w.WeightAfter > 0 {
+		return w.WeightAfter - w.WeightBefore, true
+	}
+	return 0, false
+}
+
+func (w Workout) WeightDiffLabel() string {
+	d, ok := w.WeightDiff()
+	if !ok {
+		return ""
+	}
+	sign := "+"
+	if d < 0 {
+		sign = "−"
+		d = -d
+	}
+	return sign + FormatKg(d) + " kg"
+}
+
+// MET (wydatek energetyczny) dla rodzaju treningu — wartości z Compendium of Physical Activities.
+var kindMET = map[string]float64{
+	"sila": 5.0, "bieganie": 9.0, "rower": 7.5, "plywanie": 7.0, "sport": 7.0, "mobilnosc": 2.5, "inne": 4.5,
+}
+
+// DefaultBodyKg: waga przyjmowana do szacunku kalorii, gdy jej nie znamy.
+const DefaultBodyKg = 75.0
+
+// EstimateCalories: kcal ≈ MET × waga [kg] × czas [h]. Czas: cały trening (przerwy liczone
+// niższym MET już w uśrednionej wartości). Zwraca 0, gdy brak czasu.
+func EstimateCalories(kind string, minutes int, bodyKg float64) int {
+	if minutes <= 0 {
+		return 0
+	}
+	if bodyKg <= 0 {
+		bodyKg = DefaultBodyKg
+	}
+	met, ok := kindMET[kind]
+	if !ok {
+		met = kindMET["inne"]
+	}
+	return int(met*bodyKg*float64(minutes)/60 + 0.5)
 }
 
 func (w Workout) KindInfo() Kind { return findKind(WorkoutKinds, w.Kind) }
@@ -120,9 +173,61 @@ type Exercise struct {
 	Reps      int     `db:"reps"`
 	WeightKg  float64 `db:"weight_kg"`
 	Note      string  `db:"note"`
+
+	FromPlan        bool    `db:"from_plan"`
+	PlannedSets     int     `db:"planned_sets"`
+	PlannedReps     int     `db:"planned_reps"`
+	PlannedWeightKg float64 `db:"planned_weight_kg"`
 }
 
 func (e Exercise) Summary() string { return setsSummary(e.Sets, e.Reps, e.WeightKg) }
+func (e Exercise) PlannedSummary() string {
+	return setsSummary(e.PlannedSets, e.PlannedReps, e.PlannedWeightKg)
+}
+
+// Volume: tonaż ćwiczenia (serie × powtórzenia × kg).
+func (e Exercise) Volume() float64 { return float64(e.Sets*e.Reps) * e.WeightKg }
+func (e Exercise) PlannedVolume() float64 {
+	return float64(e.PlannedSets*e.PlannedReps) * e.PlannedWeightKg
+}
+
+// VsPlan: "up" | "same" | "down" — wykonanie względem planu (ciężar, potem objętość).
+func (e Exercise) VsPlan() string {
+	if !e.FromPlan {
+		return ""
+	}
+	return compare(e.WeightKg, e.PlannedWeightKg, float64(e.Sets*e.Reps), float64(e.PlannedSets*e.PlannedReps))
+}
+
+// VsPrev: wykonanie względem poprzedniego razu tego samego ćwiczenia.
+func (e Exercise) VsPrev(prev Exercise) string {
+	return compare(e.WeightKg, prev.WeightKg, float64(e.Sets*e.Reps), float64(prev.Sets*prev.Reps))
+}
+
+func compare(kg, kg0, reps, reps0 float64) string {
+	switch {
+	case kg > kg0:
+		return "up"
+	case kg < kg0:
+		return "down"
+	case reps > reps0:
+		return "up"
+	case reps < reps0:
+		return "down"
+	}
+	return "same"
+}
+
+// OneRepMax: szacowany ciężar maksymalny na 1 powtórzenie (wzór Epleya); 0, gdy brak ciężaru.
+func (e Exercise) OneRepMax() float64 {
+	if e.WeightKg <= 0 || e.Reps <= 0 {
+		return 0
+	}
+	if e.Reps == 1 {
+		return e.WeightKg
+	}
+	return e.WeightKg * (1 + float64(e.Reps)/30)
+}
 
 type Plan struct {
 	ID          int64  `db:"id"`

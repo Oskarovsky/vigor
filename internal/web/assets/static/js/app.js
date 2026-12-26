@@ -75,6 +75,40 @@
     deferred.userChoice.finally(function () { deferred = null; installBtn.hidden = true; });
   });
 
+  // Przełącznik wykresów (Treningi / Czas / Kalorie / Tonaż).
+  document.querySelectorAll('[data-seg]').forEach(function (seg) {
+    seg.addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-show]');
+      if (!b) return;
+      seg.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); });
+      seg.parentElement.querySelectorAll('[data-panel]').forEach(function (p) { p.hidden = p.dataset.panel !== b.dataset.show; });
+    });
+  });
+
+  // Dymki na wykresach: najechanie (komputer) lub stuknięcie (telefon).
+  var tip = null, tipOn = null;
+  function hideTip() { if (tip) tip.remove(); tip = null; if (tipOn) tipOn.classList.remove('tip-on'); tipOn = null; }
+  function showTip(el) {
+    hideTip();
+    tip = document.createElement('div');
+    tip.className = 'tip';
+    tip.textContent = el.dataset.tip;
+    document.body.appendChild(tip);
+    var r = el.getBoundingClientRect();
+    var half = tip.offsetWidth / 2 + 8;
+    var x = Math.min(Math.max(r.left + r.width / 2, half), window.innerWidth - half);
+    var bar = el.querySelector('i');
+    var top = bar ? r.bottom - bar.offsetHeight : r.top + 4;
+    tip.style.left = x + 'px';
+    tip.style.top = (top - 8) + 'px';
+    tipOn = el; el.classList.add('tip-on');
+  }
+  document.addEventListener('mouseover', function (e) { var el = e.target.closest('[data-tip]'); if (el) showTip(el); });
+  document.addEventListener('mouseout', function (e) { if (e.target.closest('[data-tip]')) hideTip(); });
+  document.addEventListener('focusin', function (e) { var el = e.target.closest('[data-tip]'); if (el) showTip(el); });
+  document.addEventListener('click', function (e) { var el = e.target.closest('[data-tip]'); if (el) showTip(el); else hideTip(); });
+  window.addEventListener('scroll', hideTip, { passive: true });
+
   // Wylogowanie: czyścimy pamięć podręczną aplikacji na urządzeniu.
   var lo = q('form[data-logout]');
   if (lo && 'caches' in window) lo.addEventListener('submit', function () {

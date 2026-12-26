@@ -24,6 +24,7 @@
   <div class="top-in">
     {{if .}}<a class="back" href="{{.}}" aria-label="Wstecz">‹</a>{{end}}
     <div class="brand">VIG<b>OR</b></div>
+    <a class="me" href="/profile" aria-label="Profil">👤</a>
   </div>
 </header>
 {{end}}
@@ -33,8 +34,8 @@
   <a href="/" class="{{if eq .Nav "journal"}}on{{end}}"><span class="ic">📓</span>Dziennik</a>
   <a href="/plans" class="{{if eq .Nav "plans"}}on{{end}}"><span class="ic">🗂️</span>Plany</a>
   <a href="/workouts/new" class="fab" aria-label="Dodaj trening"><span>+</span></a>
+  <a href="/stats" class="{{if eq .Nav "stats"}}on{{end}}"><span class="ic">📊</span>Statystyki</a>
   <a href="/notes" class="{{if eq .Nav "notes"}}on{{end}}"><span class="ic">📝</span>Notatki</a>
-  <a href="/profile" class="{{if eq .Nav "profile"}}on{{end}}"><span class="ic">👤</span>Profil</a>
 </nav>
 {{end}}
 

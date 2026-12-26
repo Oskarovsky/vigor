@@ -8,6 +8,12 @@ MVP (etap 1): konta, dziennik treningów (ćwiczenia, serie, powtórzenia, kg, s
 treningowe (dni → ćwiczenia, „Start" treningu z dnia planu), **plan z AI** (Gemini, na podstawie celu,
 poziomu, wagi, wzrostu, wieku, dni/minut, miejsca, sprzętu, kontuzji), notatki (notatka / od trenera / cel,
 przypinanie do dziennika), PWA (instalacja na iPhone/Android).
+Historia i statystyki: trening ze „Start z planu" zapisuje wartości planu przy ćwiczeniu
+(`workout_exercises.from_plan/planned_*`) → podgląd „plan vs wykonanie" (↑/✓/↓, pominięte z dnia planu
+po `workouts.plan_day`), porównanie z poprzednim wykonaniem ćwiczenia, historia ćwiczenia (rekord, 1RM
+Epleya, wykres), czas całego treningu i czas pracy, waga przed/po, kalorie (szacunek MET × waga × czas
+albo wpisane ręcznie — `calories_auto`), `/stats`: 12 tygodni (treningi/czas/kcal/tonaż), miesiąc vs
+ten sam okres miesiąca wcześniej, waga ciała, rodzaje treningów, top ćwiczeń.
 
 ## Plan rozwoju
 1. ✅ Dziennik, plany, notatki, plan z AI.
@@ -36,6 +42,15 @@ przypinanie do dziennika), PWA (instalacja na iPhone/Android).
   użytkownika nie są zapisywane na urządzeniu), bez sieci → `/offline`. **Po zmianie plików w
   `static/` podbij `swVersion`.**
 - Ikony generowane skryptem (ciemne tło, limonkowe „V"); kolory: `--ink #0f1115`, `--lime #c8f542`.
+
+## Schemat bazy
+`CREATE TABLE IF NOT EXISTS` w `internal/db/db.go`. Produkcja jeszcze bez danych przy pierwszym
+wdrożeniu; **każda późniejsza nowa kolumna wymaga migracji (`ALTER TABLE ... ADD COLUMN`)** — dopisz
+mechanizm migracji przy pierwszej takiej zmianie.
+
+## Wykresy
+Jedna seria na wykres, kolory marki (słupki szare, bieżący tydzień `--ink`, podświetlenie `--lime-d`),
+dymki po najechaniu/stuknięciu (`data-tip` + `app.js`), pod wykresem „Pokaż tabelę". Bez bibliotek.
 
 ## Prywatność (WAŻNE)
 Każdy odczyt/zmiana treningu, planu, notatki filtruje po `user_id` (`... WHERE id = ? AND user_id = ?`);
