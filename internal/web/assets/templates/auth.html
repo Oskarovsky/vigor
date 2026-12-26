@@ -1,0 +1,74 @@
+{{define "login"}}
+{{template "head" .}}
+<body class="auth">
+<div class="auth-wrap">
+  <div class="auth-hero">
+    <div class="logo-lg">VIG<b>OR</b></div>
+    <p>Twój dziennik treningowy.<br>Plany, treningi i notatki od trenera w jednym miejscu.</p>
+  </div>
+  <div class="card">
+    {{if .Error}}<div class="notice err">Błędny e-mail lub hasło.</div>{{end}}
+    <form method="post" action="/login">
+      <label class="field"><span class="cap">E-mail</span><input type="email" name="email" autocomplete="email" inputmode="email" autocapitalize="off" required></label>
+      <label class="field"><span class="cap">Hasło</span><input type="password" name="password" autocomplete="current-password" required></label>
+      <button class="btn primary block" type="submit">Zaloguj się</button>
+    </form>
+  </div>
+  <p class="center light">Nie masz konta? <a href="/register">Załóż konto</a></p>
+</div>
+</body></html>
+{{end}}
+
+{{define "register"}}
+{{template "head" .}}
+<body class="auth">
+<div class="auth-wrap">
+  <div class="auth-hero">
+    <div class="logo-lg">VIG<b>OR</b></div>
+    <p>Załóż konto i zacznij prowadzić swój dziennik.</p>
+  </div>
+  <div class="card">
+    {{if eq .Error "zajety"}}<div class="notice err">Konto z tym e-mailem już istnieje.</div>
+    {{else if .Error}}<div class="notice err">Podaj poprawny e-mail i hasło (min. 8 znaków).</div>{{end}}
+    <form method="post" action="/register">
+      <label class="field"><span class="cap">Imię lub ksywka</span><input type="text" name="name" autocomplete="nickname" maxlength="60"></label>
+      <label class="field"><span class="cap">E-mail</span><input type="email" name="email" autocomplete="email" inputmode="email" autocapitalize="off" required></label>
+      <label class="field"><span class="cap">Hasło (min. 8 znaków)</span><input type="password" name="password" autocomplete="new-password" minlength="8" required></label>
+      <button class="btn primary block" type="submit">Załóż konto</button>
+    </form>
+  </div>
+  <p class="center light">Masz już konto? <a href="/login">Zaloguj się</a></p>
+</div>
+</body></html>
+{{end}}
+
+{{define "notfound"}}
+{{template "head" .}}
+<body>
+{{template "top" "/"}}
+<main class="wrap">
+  <div class="empty">
+    <div class="big">🤷</div>
+    <b>Nie znaleziono</b>
+    <p class="muted">Tej strony nie ma albo nie masz do niej dostępu.</p>
+    <a class="btn primary" href="/">Wróć do dziennika</a>
+  </div>
+</main>
+{{if .User}}{{template "tabs" .}}{{end}}
+</body></html>
+{{end}}
+
+{{define "offline"}}
+{{template "head" .}}
+<body>
+{{template "top" ""}}
+<main class="wrap">
+  <div class="empty">
+    <div class="big">📡</div>
+    <b>Brak połączenia</b>
+    <p class="muted">Vigor potrzebuje internetu, żeby zapisać i wczytać treningi. Spróbuj ponownie za chwilę.</p>
+    <button class="btn primary" onclick="location.reload()">Spróbuj ponownie</button>
+  </div>
+</main>
+</body></html>
+{{end}}

@@ -1,0 +1,112 @@
+{{define "notes"}}
+{{template "head" .}}
+<body>
+{{template "top" ""}}
+{{$csrf := .CSRF}}{{$kind := .Data.Kind}}
+<main class="wrap">
+  <div class="sec-row"><h1 class="page">Notatki</h1><a class="btn sm primary" href="/notes/new{{if $kind}}?kind={{$kind}}{{end}}">+ Nowa</a></div>
+  <p class="sub">Ustalenia z trenerem, cele i własne obserwacje.</p>
+  <div class="chips scroll">
+    <a class="chip-link {{if eq $kind ""}}on{{end}}" href="/notes">Wszystkie</a>
+    {{range noteKinds}}<a class="chip-link {{if eq $kind .Key}}on{{end}}" href="/notes?kind={{.Key}}">{{.Icon}} {{.Label}}</a>{{end}}
+  </div>
+
+  {{range .Data.Notes}}
+  <div class="note {{if .Pinned}}pinned{{end}}">
+    <div class="note-head">
+      <span class="tag">{{.KindInfo.Icon}} {{.KindInfo.Label}}</span>
+      <span class="muted small">{{datePL .Date}}</span>
+      <span class="spacer"></span>
+      <form method="post" action="/notes/{{.ID}}/pin">{{template "csrf" $csrf}}
+        <input type="hidden" name="pinned" value="{{if .Pinned}}0{{else}}1{{end}}">
+        <button class="icon-btn {{if .Pinned}}on{{end}}" type="submit" aria-label="{{if .Pinned}}Odepnij{{else}}Przypnij{{end}}">📌</button></form>
+    </div>
+    <a href="/notes/{{.ID}}/edit" class="note-body">
+      {{if .Title}}<b>{{.Title}}</b>{{end}}
+      {{if .Body}}<div>{{nl2br .Body}}</div>{{end}}
+    </a>
+  </div>
+  {{else}}
+  <div class="empty card">
+    <div class="big">📝</div>
+    <b>Brak notatek</b>
+    <p class="muted">Zapisuj ustalenia z trenerem, cele i spostrzeżenia. Przypięte pokażą się w dzienniku.</p>
+  </div>
+  {{end}}
+</main>
+{{template "tabs" .}}
+</body></html>
+{{end}}
+
+{{define "note_form"}}
+{{template "head" .}}
+<body>
+{{template "top" "/notes"}}
+{{$n := .Data.Note}}
+<main class="wrap">
+  <h1 class="page">{{if .Data.IsNew}}Nowa notatka{{else}}Edycja notatki{{end}}</h1>
+  <form method="post" action="{{if .Data.IsNew}}/notes{{else}}/notes/{{$n.ID}}{{end}}" class="stack" data-dirty-guard>
+    {{template "csrf" .CSRF}}
+    <div class="card">
+      <div class="chips">
+        {{range noteKinds}}<label class="chip"><input type="radio" name="kind" value="{{.Key}}" {{if eq .Key $n.Kind}}checked{{end}}><span>{{.Icon}} {{.Label}}</span></label>{{end}}
+      </div>
+      <label class="field mt"><span class="cap">Tytuł</span><input type="text" name="title" value="{{$n.Title}}" maxlength="120" placeholder="np. Technika martwego ciągu"></label>
+      <label class="field"><span class="cap">Treść</span><textarea name="body" rows="7" placeholder="Co ustaliliście, na co uważać, następne kroki…">{{$n.Body}}</textarea></label>
+      <div class="grid2">
+        <label class="field"><span class="cap">Data</span><input type="date" name="date" value="{{$n.Date}}"></label>
+        <label class="check"><input type="checkbox" name="pinned" value="1" {{if $n.Pinned}}checked{{end}}> Przypnij w dzienniku</label>
+      </div>
+    </div>
+    <div class="sticky-save"><button class="btn primary block" type="submit">Zapisz</button></div>
+  </form>
+  {{if not .Data.IsNew}}
+  <form method="post" action="/notes/{{$n.ID}}/delete" data-confirm="Usunąć tę notatkę?" class="mt">
+    {{template "csrf" .CSRF}}<button class="btn danger block" type="submit">Usuń notatkę</button></form>
+  {{end}}
+</main>
+</body></html>
+{{end}}
+
+{{define "profile"}}
+{{template "head" .}}
+<body>
+{{template "top" ""}}
+<main class="wrap">
+  <h1 class="page">Profil</h1>
+  {{if .Flash}}<div class="notice info">Zapisano ✓</div>{{end}}
+  <div class="card">
+    <form method="post" action="/profile">
+      {{template "csrf" .CSRF}}
+      <label class="field"><span class="cap">Imię lub ksywka</span><input type="text" name="name" value="{{.User.Name}}" maxlength="60"></label>
+      <label class="field"><span class="cap">E-mail</span><input type="email" value="{{.User.Email}}" disabled></label>
+      <label class="check"><input type="checkbox" name="is_coach" value="1" {{if .User.IsCoach}}checked{{end}}> Jestem trenerem</label>
+      <p class="muted small">Wkrótce: trener zobaczy treningi podopiecznych i ułoży im plany (ręcznie lub z AI).</p>
+      <button class="btn primary block" type="submit">Zapisz</button>
+    </form>
+  </div>
+
+  <div class="card" id="install">
+    <b>📲 Vigor jako aplikacja</b>
+    <p class="muted small">Dodaj Vigor do ekranu telefonu. Będzie się otwierać jak zwykła aplikacja, na pełnym ekranie.</p>
+    <button class="btn primary block" data-install hidden>Zainstaluj aplikację</button>
+    <div data-installed hidden class="notice info small">Vigor działa jako aplikacja ✓</div>
+    <div class="howto" data-howto-ios hidden><b>iPhone / iPad (Safari):</b> stuknij <span class="kbd">Udostępnij ⬆︎</span> → <span class="kbd">Do ekranu początkowego</span> → <span class="kbd">Dodaj</span>.</div>
+    <div class="howto" data-howto-android><b>Android (Chrome):</b> menu <span class="kbd">⋮</span> → <span class="kbd">Zainstaluj aplikację</span> (lub „Dodaj do ekranu głównego”).</div>
+  </div>
+
+  <div class="card">
+    <b>Co dalej w Vigorze</b>
+    <ul class="muted small roadmap">
+      <li>Trener i podopieczni: wspólne plany, wgląd w treningi</li>
+      <li>Społeczność: porady, osiągnięcia, nagrania do oceny</li>
+      <li>Baza siłowni, boisk i hal z ocenami</li>
+    </ul>
+  </div>
+
+  <form method="post" action="/logout" data-logout>{{template "csrf" .CSRF}}
+    <button class="btn block" type="submit">Wyloguj</button></form>
+</main>
+{{template "tabs" .}}
+</body></html>
+{{end}}

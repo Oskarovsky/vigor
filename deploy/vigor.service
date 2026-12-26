@@ -1,0 +1,26 @@
+[Unit]
+Description=Vigor — dziennik treningowy
+Documentation=https://github.com/Oskarovsky/vigor
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=vigor
+Group=vigor
+WorkingDirectory=/opt/vigor
+EnvironmentFile=/opt/vigor/vigor.env
+Environment=ADDR=127.0.0.1:8094
+Environment=VIGOR_DB=/opt/vigor/data/vigor.db
+ExecStart=/opt/vigor/vigor
+Restart=on-failure
+RestartSec=5
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/vigor
+
+[Install]
+WantedBy=multi-user.target

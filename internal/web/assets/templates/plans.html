@@ -1,0 +1,195 @@
+{{define "plans"}}
+{{template "head" .}}
+<body>
+{{template "top" ""}}
+<main class="wrap">
+  <h1 class="page">Plany treningowe</h1>
+  <p class="sub">Ułóż plan sam albo poproś AI, a potem zaczynaj z niego treningi jednym kliknięciem.</p>
+
+  <div class="duo">
+    <a class="action ai" href="/plans/ai"><span class="ic">✨</span><b>Plan z AI</b><span>dopasowany do Ciebie</span></a>
+    <a class="action" href="/plans/new"><span class="ic">✍️</span><b>Własny plan</b><span>wpisz ćwiczenia</span></a>
+  </div>
+
+  {{range .Data.Plans}}
+  <a class="plan {{if not .Active}}off{{end}}" href="/plans/{{.ID}}">
+    <span class="plan-body">
+      <span class="plan-title">{{.Title}}</span>
+      <span class="muted small">{{if .DayCount}}{{.DayCount}} {{if eq .DayCount 1}}dzień{{else}}dni{{end}} · {{end}}{{.ItemCount}} ćw.{{if .Goal}} · {{.Goal}}{{end}}</span>
+    </span>
+    {{if eq .Source "ai"}}<span class="pill ai">AI</span>{{end}}
+    {{if not .Active}}<span class="pill">archiwum</span>{{end}}
+  </a>
+  {{else}}
+  <div class="empty card">
+    <div class="big">🗂️</div>
+    <b>Nie masz jeszcze planu</b>
+    <p class="muted">Wpisz plan od trenera albo wygeneruj go z AI na podstawie celu, wagi i czasu, jaki masz na trening.</p>
+  </div>
+  {{end}}
+</main>
+{{template "tabs" .}}
+</body></html>
+{{end}}
+
+{{define "plan_row"}}
+<div class="ex-row">
+  <div class="ex-head">
+    <input type="text" name="it_day" value="{{.DayLabel}}" placeholder="Dzień, np. Dzień A" maxlength="60" class="day-in" list="day-labels">
+    <button type="button" class="icon-btn" data-remove-row aria-label="Usuń ćwiczenie">✕</button>
+  </div>
+  <input type="text" name="it_exercise" value="{{.Exercise}}" placeholder="Ćwiczenie, np. wyciskanie leżąc" maxlength="120">
+  <div class="ex-nums">
+    <label><span>Serie</span><input type="number" name="it_sets" value="{{nonzero .Sets}}" inputmode="numeric" min="0" max="50"></label>
+    <label><span>Powt.</span><input type="number" name="it_reps" value="{{nonzero .Reps}}" inputmode="numeric" min="0" max="500"></label>
+    <label><span>Kg</span><input type="text" name="it_weight" value="{{nonzero .WeightKg}}" inputmode="decimal" placeholder="0"></label>
+  </div>
+  <input type="text" name="it_note" value="{{.Note}}" placeholder="Wskazówka (opcjonalnie), np. przerwa 90 s" maxlength="300" class="ex-note">
+</div>
+{{end}}
+
+{{define "plan_form"}}
+{{template "head" .}}
+<body>
+{{$f := .Data}}
+{{if $f.IsNew}}{{template "top" "/plans"}}{{else}}{{template "top" (printf "/plans/%d" $f.Plan.ID)}}{{end}}
+<main class="wrap">
+  <h1 class="page">{{if $f.IsNew}}Nowy plan{{else}}Edycja planu{{end}}</h1>
+  <form method="post" action="{{if $f.IsNew}}/plans{{else}}/plans/{{$f.Plan.ID}}{{end}}" class="stack" data-dirty-guard>
+    {{template "csrf" .CSRF}}
+    <div class="card">
+      <label class="field"><span class="cap">Nazwa planu</span><input type="text" name="title" value="{{$f.Plan.Title}}" placeholder="np. FBW 3× w tygodniu" maxlength="120" required></label>
+      <label class="field"><span class="cap">Cel</span><input type="text" name="goal" value="{{$f.Plan.Goal}}" placeholder="np. +10 kg w przysiadzie do lata" maxlength="200"></label>
+      <label class="field"><span class="cap">Opis i zasady</span><textarea name="description" rows="3" placeholder="Jak rozłożyć dni, przerwy, progresja, uwagi trenera…">{{$f.Plan.Description}}</textarea></label>
+    </div>
+    <h2 class="sec">Ćwiczenia</h2>
+    <p class="muted small">Wpisz tę samą nazwę dnia przy ćwiczeniach z jednego treningu (np. „Dzień A”), a plan sam je pogrupuje.</p>
+    <datalist id="day-labels"><option value="Dzień A"><option value="Dzień B"><option value="Dzień C"><option value="Poniedziałek"><option value="Środa"><option value="Piątek"></datalist>
+    <div id="it-list" data-rows>
+      {{range $f.Items}}{{template "plan_row" .}}{{end}}
+      {{if not $f.Items}}{{template "plan_row" (newItem "Dzień A")}}{{template "plan_row" (newItem "Dzień A")}}{{end}}
+    </div>
+    <template id="it-tpl">{{template "plan_row" (newItem "")}}</template>
+    <button type="button" class="btn block dashed" data-add-row="it-list" data-tpl="it-tpl" data-copy-day>+ Dodaj ćwiczenie</button>
+    <div class="sticky-save"><button class="btn primary block" type="submit">Zapisz plan</button></div>
+  </form>
+</main>
+</body></html>
+{{end}}
+
+{{define "plan_view"}}
+{{template "head" .}}
+<body>
+{{template "top" "/plans"}}
+{{$p := .Data.Plan}}{{$csrf := .CSRF}}
+<main class="wrap">
+  <h1 class="page">{{$p.Title}} {{if eq $p.Source "ai"}}<span class="pill ai">AI</span>{{end}}</h1>
+  {{if $p.Goal}}<p class="sub">🎯 {{$p.Goal}}</p>{{end}}
+  {{if eq $p.Source "ai"}}<div class="notice info small">Plan ułożony przez AI. Sprawdź go, dopasuj ciężary do siebie i popraw, co trzeba. Przy bólu przerwij ćwiczenie i skonsultuj się ze specjalistą.</div>{{end}}
+  {{if $p.Description}}<div class="card">{{nl2br $p.Description}}</div>{{end}}
+
+  {{range .Data.Days}}
+  <div class="day">
+    <div class="day-head">
+      <h2 class="sec">{{if .Label}}{{.Label}}{{else}}Ćwiczenia{{end}}</h2>
+      <a class="btn sm primary" href="/workouts/new?plan={{$p.ID}}&day={{.Label}}">▶ Start</a>
+    </div>
+    <div class="card list">
+      {{range $i, $it := .Items}}
+      <div class="li">
+        <span class="num">{{inc $i}}</span>
+        <div class="li-body"><b>{{$it.Exercise}}</b>{{if $it.Summary}}<span class="muted">{{$it.Summary}}</span>{{end}}
+          {{if $it.Note}}<span class="muted small">{{$it.Note}}</span>{{end}}</div>
+      </div>
+      {{end}}
+    </div>
+  </div>
+  {{else}}
+  <div class="empty card"><b>Plan jest pusty</b><p class="muted">Dodaj ćwiczenia w edycji planu.</p></div>
+  {{end}}
+
+  <div class="row-btns mt">
+    <a class="btn primary" href="/plans/{{$p.ID}}/edit">Edytuj</a>
+    <form method="post" action="/plans/{{$p.ID}}/active">{{template "csrf" $csrf}}
+      <input type="hidden" name="active" value="{{if $p.Active}}0{{else}}1{{end}}">
+      <button class="btn" type="submit">{{if $p.Active}}Do archiwum{{else}}Przywróć{{end}}</button></form>
+    <form method="post" action="/plans/{{$p.ID}}/delete" data-confirm="Usunąć ten plan? Treningi z niego zostaną w dzienniku.">
+      {{template "csrf" $csrf}}<button class="btn danger" type="submit">Usuń</button></form>
+  </div>
+</main>
+{{template "tabs" .}}
+</body></html>
+{{end}}
+
+{{define "plan_ai"}}
+{{template "head" .}}
+<body>
+{{template "top" "/plans"}}
+{{$p := .Data.Profile}}
+<main class="wrap">
+  <h1 class="page">✨ Plan z AI</h1>
+  <p class="sub">Opowiedz o sobie, a AI ułoży tygodniowy plan. Potem możesz go dowolnie poprawić.</p>
+  {{if .Error}}<div class="notice err">{{.Error}}</div>{{end}}
+  {{if not .Data.Available}}<div class="notice err">Generator AI nie jest jeszcze włączony na serwerze.</div>{{end}}
+
+  <form method="post" action="/plans/ai" class="stack" data-ai-form>
+    {{template "csrf" .CSRF}}
+    <div class="card">
+      <span class="cap">Cel</span>
+      <div class="chips">
+        <label class="chip"><input type="radio" name="goal" value="redukcja" {{if eq $p.Goal "redukcja"}}checked{{end}}><span>🔥 Redukcja</span></label>
+        <label class="chip"><input type="radio" name="goal" value="masa" {{if eq $p.Goal "masa"}}checked{{end}}><span>💪 Masa</span></label>
+        <label class="chip"><input type="radio" name="goal" value="sila" {{if eq $p.Goal "sila"}}checked{{end}}><span>🏋️ Siła</span></label>
+        <label class="chip"><input type="radio" name="goal" value="kondycja" {{if eq $p.Goal "kondycja"}}checked{{end}}><span>🫀 Kondycja</span></label>
+        <label class="chip"><input type="radio" name="goal" value="zdrowie" {{if eq $p.Goal "zdrowie"}}checked{{end}}><span>🌿 Zdrowie</span></label>
+        <label class="chip"><input type="radio" name="goal" value="sport" {{if eq $p.Goal "sport"}}checked{{end}}><span>⚽ Pod sport</span></label>
+      </div>
+      <label class="field mt"><span class="cap">Dyscyplina (jeśli trenujesz pod sport)</span><input type="text" name="sport" value="{{$p.Sport}}" placeholder="np. piłka nożna, bieg na 10 km" maxlength="80"></label>
+      <span class="cap">Poziom</span>
+      <div class="chips">
+        <label class="chip"><input type="radio" name="level" value="poczatkujacy" {{if eq $p.Level "poczatkujacy"}}checked{{end}}><span>Początkujący</span></label>
+        <label class="chip"><input type="radio" name="level" value="sredni" {{if eq $p.Level "sredni"}}checked{{end}}><span>Średni</span></label>
+        <label class="chip"><input type="radio" name="level" value="zaawansowany" {{if eq $p.Level "zaawansowany"}}checked{{end}}><span>Zaawansowany</span></label>
+      </div>
+    </div>
+
+    <div class="card">
+      <span class="cap">O Tobie</span>
+      <div class="grid2">
+        <label class="field"><span class="cap">Waga (kg)</span><input type="text" name="weight_kg" value="{{nonzero $p.WeightKg}}" inputmode="decimal" placeholder="75"></label>
+        <label class="field"><span class="cap">Wzrost (cm)</span><input type="number" name="height_cm" value="{{nonzero $p.HeightCm}}" inputmode="numeric" placeholder="178"></label>
+        <label class="field"><span class="cap">Wiek</span><input type="number" name="age" value="{{nonzero $p.Age}}" inputmode="numeric" placeholder="30"></label>
+        <label class="field"><span class="cap">Płeć</span>
+          <select name="sex"><option value="">nie podaję</option><option value="k" {{if eq $p.Sex "k"}}selected{{end}}>kobieta</option><option value="m" {{if eq $p.Sex "m"}}selected{{end}}>mężczyzna</option></select></label>
+      </div>
+    </div>
+
+    <div class="card">
+      <span class="cap">Czas i miejsce</span>
+      <div class="grid2">
+        <label class="field"><span class="cap">Dni w tygodniu</span>
+          <select name="days">{{range seq 7}}<option value="{{.}}" {{if eq . $p.Days}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+        <label class="field"><span class="cap">Minut na trening</span>
+          <select name="minutes">{{range $m := mins}}<option value="{{$m}}" {{if eq $m $p.Minutes}}selected{{end}}>{{$m}} min</option>{{end}}</select></label>
+      </div>
+      <div class="chips">
+        <label class="chip"><input type="radio" name="place" value="silownia" {{if eq $p.Place "silownia"}}checked{{end}}><span>🏢 Siłownia</span></label>
+        <label class="chip"><input type="radio" name="place" value="dom" {{if eq $p.Place "dom"}}checked{{end}}><span>🏠 Dom</span></label>
+        <label class="chip"><input type="radio" name="place" value="plener" {{if eq $p.Place "plener"}}checked{{end}}><span>🌳 Plener</span></label>
+      </div>
+      <label class="field mt"><span class="cap">Sprzęt (opcjonalnie)</span><input type="text" name="equipment" value="{{$p.Equipment}}" placeholder="np. hantle do 20 kg, drążek, gumy" maxlength="300"></label>
+    </div>
+
+    <div class="card">
+      <label class="field"><span class="cap">Kontuzje / ograniczenia</span><input type="text" name="injuries" value="{{$p.Injuries}}" placeholder="np. bolące kolano, bez skoków" maxlength="300"></label>
+      <label class="field"><span class="cap">Preferencje</span><textarea name="preferences" rows="2" maxlength="500" placeholder="np. lubię wolne ciężary, nie znoszę biegania, chcę mocniejsze plecy">{{$p.Preferences}}</textarea></label>
+    </div>
+
+    <div class="sticky-save">
+      <button class="btn primary block" type="submit" data-busy="AI układa plan… (do 1 min)" {{if not .Data.Available}}disabled{{end}}>✨ Wygeneruj plan</button>
+    </div>
+    <p class="muted small center">AI to pomoc, nie lekarz ani trener. Przy chorobach lub kontuzjach skonsultuj plan ze specjalistą.</p>
+  </form>
+</main>
+</body></html>
+{{end}}

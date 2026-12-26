@@ -1,0 +1,53 @@
+{{define "journal"}}
+{{template "head" .}}
+<body>
+{{template "top" ""}}
+{{$d := .Data}}{{$csrf := .CSRF}}
+<main class="wrap">
+  <h1 class="page">Cześć{{if .User}}, {{.User.DisplayName}}{{end}} 👋</h1>
+  <p class="sub">{{datePL $d.Today}}</p>
+
+  <section class="stats">
+    <div class="stat hot"><b>{{$d.Stats.Streak}}</b><span>{{if eq $d.Stats.Streak 1}}dzień{{else}}dni{{end}} z rzędu</span></div>
+    <div class="stat"><b>{{$d.Stats.WeekCount}}</b><span>w tym tygodniu</span></div>
+    <div class="stat"><b>{{hours $d.Stats.WeekMinutes}}</b><span>czas w tygodniu</span></div>
+    <div class="stat"><b>{{$d.Stats.MonthCount}}</b><span>w tym miesiącu</span></div>
+  </section>
+
+  {{if $d.Pinned}}
+  <h2 class="sec">Przypięte</h2>
+  {{range $d.Pinned}}
+  <a class="note-mini" href="/notes/{{.ID}}/edit">
+    <span class="ic">{{.KindInfo.Icon}}</span>
+    <span class="txt"><b>{{if .Title}}{{.Title}}{{else}}{{.KindInfo.Label}}{{end}}</b>
+      {{if .Body}}<span class="muted clamp">{{.Body}}</span>{{end}}</span>
+  </a>
+  {{end}}
+  {{end}}
+
+  <div class="sec-row"><h2 class="sec">Treningi</h2><a class="btn sm" href="/workouts/new">+ Dodaj</a></div>
+  {{range $d.Workouts}}
+  <a class="wk" href="/workouts/{{.ID}}">
+    <span class="wk-ic">{{.KindInfo.Icon}}</span>
+    <span class="wk-body">
+      <span class="wk-title">{{.Title}}</span>
+      <span class="wk-meta">{{datePL .Date}}{{if .DurationMin}} · {{hours .DurationMin}}{{end}}{{if .ExCount}} · {{.ExCount}} ćw.{{end}}</span>
+      {{if .PlanTitle.Valid}}<span class="tag">🗂️ {{.PlanTitle.String}}</span>{{end}}
+    </span>
+    {{if .Feeling}}<span class="wk-feel" title="{{.FeelingLabel}}">{{.FeelingIcon}}</span>{{end}}
+  </a>
+  {{else}}
+  <div class="empty card">
+    <div class="big">🏁</div>
+    <b>Pierwszy trening czeka</b>
+    <p class="muted">Zapisz, co dziś zrobiłeś: ćwiczenia, serie, ciężary i samopoczucie. Albo najpierw ułóż plan.</p>
+    <div class="row-btns">
+      <a class="btn primary" href="/workouts/new">+ Dodaj trening</a>
+      <a class="btn" href="/plans/new">Ułóż plan</a>
+    </div>
+  </div>
+  {{end}}
+</main>
+{{template "tabs" .}}
+</body></html>
+{{end}}

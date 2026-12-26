@@ -1,0 +1,118 @@
+{{define "ex_row"}}
+<div class="ex-row">
+  <div class="ex-head">
+    <input type="text" name="ex_name" value="{{.Name}}" placeholder="Ćwiczenie, np. przysiad ze sztangą" maxlength="120">
+    <button type="button" class="icon-btn" data-remove-row aria-label="Usuń ćwiczenie">✕</button>
+  </div>
+  <div class="ex-nums">
+    <label><span>Serie</span><input type="number" name="ex_sets" value="{{nonzero .Sets}}" inputmode="numeric" min="0" max="50"></label>
+    <label><span>Powt.</span><input type="number" name="ex_reps" value="{{nonzero .Reps}}" inputmode="numeric" min="0" max="500"></label>
+    <label><span>Kg</span><input type="text" name="ex_weight" value="{{nonzero .WeightKg}}" inputmode="decimal" placeholder="0"></label>
+  </div>
+  <input type="text" name="ex_note" value="{{.Note}}" placeholder="Notatka (opcjonalnie), np. ostatnia seria ciężko" maxlength="300" class="ex-note">
+</div>
+{{end}}
+
+{{define "workout_form"}}
+{{template "head" .}}
+<body>
+{{$f := .Data}}
+{{if $f.IsNew}}{{template "top" "/"}}{{else}}{{template "top" (printf "/workouts/%d" $f.Workout.ID)}}{{end}}
+<main class="wrap">
+  <h1 class="page">{{if $f.IsNew}}Nowy trening{{else}}Edycja treningu{{end}}</h1>
+  {{if $f.Workout.PlanID.Valid}}{{if $f.IsNew}}<p class="sub">Z planu — ćwiczenia wpisane, popraw to, co zrobiłeś inaczej.</p>{{end}}{{end}}
+
+  <form method="post" action="{{if $f.IsNew}}/workouts{{else}}/workouts/{{$f.Workout.ID}}{{end}}" class="stack" data-dirty-guard>
+    {{template "csrf" .CSRF}}
+    <div class="card">
+      <span class="cap">Rodzaj</span>
+      <div class="chips">
+        {{range workoutKinds}}
+        <label class="chip"><input type="radio" name="kind" value="{{.Key}}" {{if eq .Key $f.Workout.Kind}}checked{{end}}><span>{{.Icon}} {{.Label}}</span></label>
+        {{end}}
+      </div>
+      <label class="field mt"><span class="cap">Nazwa</span><input type="text" name="title" value="{{$f.Workout.Title}}" placeholder="np. Nogi + core" maxlength="120"></label>
+      <div class="grid2">
+        <label class="field"><span class="cap">Data</span><input type="date" name="date" value="{{$f.Workout.Date}}" required></label>
+        <label class="field"><span class="cap">Czas (min)</span><input type="number" name="duration_min" value="{{nonzero $f.Workout.DurationMin}}" inputmode="numeric" min="0" max="1440" placeholder="60"></label>
+      </div>
+      {{if $f.Plans}}
+      <label class="field"><span class="cap">Plan (opcjonalnie)</span>
+        <select name="plan_id">
+          <option value="">— bez planu —</option>
+          {{range $f.Plans}}<option value="{{.ID}}" {{if and $f.Workout.PlanID.Valid (eq .ID $f.Workout.PlanID.Int64)}}selected{{end}}>{{.Title}}</option>{{end}}
+        </select></label>
+      {{end}}
+    </div>
+
+    <h2 class="sec">Ćwiczenia</h2>
+    <div id="ex-list" data-rows>
+      {{range $f.Exercises}}{{template "ex_row" .}}{{end}}
+      {{if not $f.Exercises}}{{template "ex_row" newEx}}{{template "ex_row" newEx}}{{end}}
+    </div>
+    <template id="ex-tpl">{{template "ex_row" newEx}}</template>
+    <button type="button" class="btn block dashed" data-add-row="ex-list" data-tpl="ex-tpl">+ Dodaj ćwiczenie</button>
+
+    <div class="card mt">
+      <span class="cap">Jak się czułeś?</span>
+      <div class="feel">
+        <label><input type="radio" name="feeling" value="0" {{if eq $f.Workout.Feeling 0}}checked{{end}}><span>—</span></label>
+        <label><input type="radio" name="feeling" value="1" {{if eq $f.Workout.Feeling 1}}checked{{end}}><span>😫</span></label>
+        <label><input type="radio" name="feeling" value="2" {{if eq $f.Workout.Feeling 2}}checked{{end}}><span>😕</span></label>
+        <label><input type="radio" name="feeling" value="3" {{if eq $f.Workout.Feeling 3}}checked{{end}}><span>🙂</span></label>
+        <label><input type="radio" name="feeling" value="4" {{if eq $f.Workout.Feeling 4}}checked{{end}}><span>😀</span></label>
+        <label><input type="radio" name="feeling" value="5" {{if eq $f.Workout.Feeling 5}}checked{{end}}><span>🔥</span></label>
+      </div>
+      <label class="field mt"><span class="cap">Notatki</span><textarea name="notes" rows="3" placeholder="Co poszło dobrze, co poprawić, uwagi trenera…">{{$f.Workout.Notes}}</textarea></label>
+    </div>
+
+    <div class="sticky-save"><button class="btn primary block" type="submit">Zapisz trening</button></div>
+  </form>
+</main>
+</body></html>
+{{end}}
+
+{{define "workout_view"}}
+{{template "head" .}}
+<body>
+{{template "top" "/"}}
+{{$w := .Data.Workout}}
+<main class="wrap">
+  <div class="hero-card">
+    <div class="hero-ic">{{$w.KindInfo.Icon}}</div>
+    <div>
+      <h1 class="page">{{$w.Title}}</h1>
+      <p class="sub">{{datePL $w.Date}} · {{$w.KindInfo.Label}}</p>
+    </div>
+  </div>
+  <div class="stats three">
+    <div class="stat"><b>{{if $w.DurationMin}}{{hours $w.DurationMin}}{{else}}—{{end}}</b><span>czas</span></div>
+    <div class="stat"><b>{{len .Data.Exercises}}</b><span>ćwiczeń</span></div>
+    <div class="stat"><b>{{if $w.Feeling}}{{$w.FeelingIcon}}{{else}}—{{end}}</b><span>samopoczucie</span></div>
+  </div>
+  {{if $w.PlanTitle.Valid}}<p><a class="tag" href="/plans/{{$w.PlanID.Int64}}">🗂️ {{$w.PlanTitle.String}}</a></p>{{end}}
+
+  {{if .Data.Exercises}}
+  <h2 class="sec">Ćwiczenia</h2>
+  <div class="card list">
+    {{range $i, $e := .Data.Exercises}}
+    <div class="li">
+      <span class="num">{{inc $i}}</span>
+      <div class="li-body"><b>{{$e.Name}}</b>{{if $e.Summary}}<span class="muted">{{$e.Summary}}</span>{{end}}
+        {{if $e.Note}}<span class="muted small">{{$e.Note}}</span>{{end}}</div>
+    </div>
+    {{end}}
+  </div>
+  {{end}}
+
+  {{if $w.Notes}}<h2 class="sec">Notatki</h2><div class="card">{{nl2br $w.Notes}}</div>{{end}}
+
+  <div class="row-btns mt">
+    <a class="btn primary" href="/workouts/{{$w.ID}}/edit">Edytuj</a>
+    <form method="post" action="/workouts/{{$w.ID}}/delete" data-confirm="Usunąć ten trening?">
+      {{template "csrf" .CSRF}}<button class="btn danger" type="submit">Usuń</button></form>
+  </div>
+</main>
+{{template "tabs" .}}
+</body></html>
+{{end}}
