@@ -35,16 +35,39 @@ type client struct {
 }
 
 func newServer(t *testing.T) (*httptest.Server, *fakePlanner) {
+	ts, srv := newServerWith(t)
+	return ts, srv.ai.(*fakePlanner)
+}
+
+func newServerWith(t *testing.T) (*httptest.Server, *Server) {
 	t.Helper()
 	d, err := db.Open(filepath.Join(t.TempDir(), "w.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { d.Close() })
-	fp := &fakePlanner{}
-	ts := httptest.NewServer(New(d, auth.NewManager("test-secret", false), fp).Routes())
+	srv := New(d, auth.NewManager("test-secret", false), &fakePlanner{}).WithMedia(t.TempDir())
+	srv.places = &fakePlaces{}
+	ts := httptest.NewServer(srv.Routes())
 	t.Cleanup(ts.Close)
-	return ts, fp
+	return ts, srv
+}
+
+func regexpFind(t *testing.T, s, re string) string {
+	t.Helper()
+	m := regexp.MustCompile(re).FindStringSubmatch(s)
+	if m == nil {
+		t.Fatalf("brak %q", re)
+	}
+	return m[1]
+}
+
+func regexpAll(s, re string) []string {
+	var out []string
+	for _, m := range regexp.MustCompile(re).FindAllStringSubmatch(s, -1) {
+		out = append(out, m[1])
+	}
+	return out
 }
 
 func newClient(t *testing.T, ts *httptest.Server) *client {

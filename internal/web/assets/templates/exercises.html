@@ -1,0 +1,91 @@
+{{define "exercises"}}
+{{template "head" .}}
+<body>
+{{template "top" ""}}
+{{$d := .Data}}
+<main class="wrap">
+  <h1 class="page">Ćwiczenia</h1>
+  <p class="sub">{{$d.Count}} ćwiczeń ze zdjęciami i instrukcją krok po kroku.</p>
+
+  <form method="get" action="/exercises" class="searchbar">
+    {{if $d.G}}<input type="hidden" name="g" value="{{$d.G}}">{{end}}
+    {{if $d.Eq}}<input type="hidden" name="eq" value="{{$d.Eq}}">{{end}}
+    <input type="search" name="q" value="{{$d.Q}}" placeholder="Szukaj ćwiczenia…" enterkeyhint="search">
+  </form>
+
+  <div class="chips scroll">
+    <a class="chip-link {{if not $d.G}}on{{end}}" href="/exercises?q={{$d.Q}}&eq={{$d.Eq}}">Wszystkie</a>
+    {{range $d.Groups}}<a class="chip-link {{if eq $d.G .Key}}on{{end}}" href="/exercises?g={{.Key}}&q={{$d.Q}}&eq={{$d.Eq}}">{{.Icon}} {{.Label}}</a>{{end}}
+  </div>
+  <div class="chips scroll small-chips">
+    <a class="chip-link {{if not $d.Eq}}on{{end}}" href="/exercises?g={{$d.G}}&q={{$d.Q}}">Każdy sprzęt</a>
+    {{range $d.Equipment}}<a class="chip-link {{if eq $d.Eq .Key}}on{{end}}" href="/exercises?g={{$d.G}}&q={{$d.Q}}&eq={{.Key}}">{{.Label}}</a>{{end}}
+  </div>
+
+  {{if or $d.Q $d.G $d.Eq}}<p class="muted small">Znaleziono: {{$d.Total}}</p>{{end}}
+  <div class="ex-grid">
+    {{range $d.List}}
+    <a class="ex-card" href="/exercises/{{.ID}}">
+      {{if .Images}}<img src="{{.Image 0}}" alt="" loading="lazy">{{else}}<span class="ph">💪</span>{{end}}
+      <span class="ex-name">{{.Name}}</span>
+      <span class="ex-meta">{{.MainMuscle}} · {{.EquipmentPL}}</span>
+    </a>
+    {{else}}
+    <div class="empty card"><b>Nic nie znaleźliśmy</b><p class="muted">Spróbuj innej nazwy albo wyczyść filtry.</p></div>
+    {{end}}
+  </div>
+  {{if $d.More}}<a class="btn block mt" href="/exercises?g={{$d.G}}&q={{$d.Q}}&eq={{$d.Eq}}&n={{$d.Next}}">Pokaż więcej</a>{{end}}
+  <p class="muted small center mt">Zdjęcia i opisy: free-exercise-db (domena publiczna).</p>
+</main>
+{{template "tabs" .}}
+</body></html>
+{{end}}
+
+{{define "exercise_detail"}}
+{{template "head" .}}
+<body>
+{{template "top" "/exercises"}}
+{{$e := .Data.E}}
+<main class="wrap">
+  {{if $e.Images}}
+  <div class="motion{{if ge $e.Images 2}} anim{{end}}" data-motion>
+    <img src="{{$e.Image 0}}" alt="{{$e.Name}} — pozycja startowa">
+    {{if ge $e.Images 2}}<img src="{{$e.Image 1}}" alt="{{$e.Name}} — pozycja końcowa" class="b">{{end}}
+    {{if ge $e.Images 2}}
+    <div class="motion-ctl">
+      <button type="button" class="mbtn" data-motion-toggle aria-label="Pauza">⏸</button>
+      <button type="button" class="mbtn" data-motion-frame="0">Start</button>
+      <button type="button" class="mbtn" data-motion-frame="1">Koniec</button>
+    </div>
+    {{end}}
+  </div>
+  {{end}}
+
+  <h1 class="page">{{$e.Name}}</h1>
+  {{if ne $e.Name $e.NameEn}}<p class="sub">{{$e.NameEn}}</p>{{end}}
+
+  <div class="facts">
+    <span class="tag">💪 {{range $i, $m := $e.PrimaryPL}}{{if $i}}, {{end}}{{$m}}{{end}}</span>
+    <span class="tag">🧰 {{$e.EquipmentPL}}</span>
+    <span class="tag">📈 {{$e.LevelPL}}</span>
+    {{if $e.CategoryPL}}<span class="tag">🏷️ {{$e.CategoryPL}}</span>{{end}}
+  </div>
+  {{if $e.Secondary}}<p class="muted small">Pomocniczo: {{range $i, $m := $e.SecondaryPL}}{{if $i}}, {{end}}{{$m}}{{end}}</p>{{end}}
+
+  {{if .Data.Live}}
+  <form method="post" action="/live/{{.Data.Live.ID}}/exercise" class="mt">{{template "csrf" .CSRF}}
+    <input type="hidden" name="catalog_id" value="{{$e.ID}}"><input type="hidden" name="name" value="{{$e.Name}}">
+    <button class="btn primary block big" type="submit">+ Dodaj do trwającego treningu</button></form>
+  {{end}}
+
+  <h2 class="sec">Jak wykonać</h2>
+  <ol class="steps">
+    {{range $e.Steps}}<li>{{.}}</li>{{end}}
+  </ol>
+
+  {{if .Data.Times}}<a class="btn block" href="/stats/exercise?name={{$e.Name}}">📈 Twoja historia ({{.Data.Times}}×)</a>{{end}}
+  <p class="muted small center mt">Przy bólu przerwij ćwiczenie. Opis to pomoc, nie zastąpi trenera ani fizjoterapeuty.</p>
+</main>
+{{template "tabs" .}}
+</body></html>
+{{end}}

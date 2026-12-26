@@ -12,6 +12,7 @@ WorkingDirectory=/opt/vigor
 EnvironmentFile=/opt/vigor/vigor.env
 Environment=ADDR=127.0.0.1:8094
 Environment=VIGOR_DB=/opt/vigor/data/vigor.db
+Environment=VIGOR_MEDIA=/opt/vigor/media
 ExecStart=/opt/vigor/vigor
 Restart=on-failure
 RestartSec=5

@@ -13,6 +13,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/Oskarovsky/vigor/internal/auth"
+	"github.com/Oskarovsky/vigor/internal/catalog"
 	"github.com/Oskarovsky/vigor/internal/db"
 	"github.com/Oskarovsky/vigor/internal/models"
 )
@@ -109,7 +110,38 @@ func funcMap() template.FuncMap {
 		"newEx":        func() models.Exercise { return models.Exercise{} },
 		"newItem":      func(day string) models.PlanItem { return models.PlanItem{DayLabel: day} },
 		"workoutKinds": func() []models.Kind { return models.WorkoutKinds },
-		"noteKinds":    func() []models.Kind { return models.NoteKinds },
+		"setsDetail":   models.SetsDetail,
+		"feelings":     func() []string { return []string{"😫", "😕", "🙂", "😀", "🔥"} },
+		"sportPL":      db.SportPL,
+		"float":        func(i int) float64 { return float64(i) },
+		"unix": func(rfc string) int64 {
+			t, err := time.Parse(time.RFC3339, rfc)
+			if err != nil {
+				return 0
+			}
+			return t.Unix()
+		},
+		"musclePL": catalog.MusclePL,
+		"catalogFor": func(id, name string) *catalog.Exercise {
+			if e, ok := catalogFor(id, name); ok {
+				return &e
+			}
+			return nil
+		},
+		"stars": func(avg float64) string {
+			n := int(avg + 0.5)
+			out := ""
+			for i := 1; i <= 5; i++ {
+				if i <= n {
+					out += "★"
+				} else {
+					out += "☆"
+				}
+			}
+			return out
+		},
+		"f1":        func(v float64) string { return strconv.FormatFloat(v, 'f', 1, 64) },
+		"noteKinds": func() []models.Kind { return models.NoteKinds },
 		"nonzero": func(v any) string {
 			switch x := v.(type) {
 			case int:
@@ -191,6 +223,7 @@ func (s *Server) doRegister(w http.ResponseWriter, r *http.Request) {
 	pw := r.FormValue("password")
 	name := clip(r.FormValue("name"), 60)
 	if !strings.Contains(email, "@") || len(pw) < 8 {
+		// Konta bez e-maila (np. testowe „admin") zakłada tylko polecenie `vigor adduser`.
 		http.Redirect(w, r, "/register?error=dane", http.StatusSeeOther)
 		return
 	}
@@ -234,6 +267,7 @@ func (s *Server) journal(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, "journal", page{Title: "Dziennik", Nav: "journal", Data: map[string]any{
 		"Workouts": workouts,
 		"More":     more,
+		"Live":     db.LiveWorkout(s.d, uid),
 		"Pinned":   pinned,
 		"Stats":    db.WorkoutStats(s.d, uid, s.today()),
 		"Today":    s.today().Format("2006-01-02"),
@@ -270,6 +304,19 @@ func readExercises(r *http.Request) []models.Exercise {
 		e := models.Exercise{
 			Name: n, Sets: atoi(get("ex_sets", i)), Reps: atoi(get("ex_reps", i)),
 			WeightKg: parseKg(get("ex_weight", i)), Note: clip(get("ex_note", i), 300),
+		}
+		e.CatalogID = get("ex_catalog", i)
+		if _, ok := catalog.Get(e.CatalogID); !ok {
+			e.CatalogID = ""
+			if c, ok := catalog.FindByName(n); ok {
+				e.CatalogID = c.ID
+			}
+		}
+		// Serie zapisane na bieżąco: zachowujemy je, jeśli podsumowanie nie zostało zmienione ręcznie.
+		if sets := models.ParseSetsDetail(get("ex_detail", i)); len(sets) > 0 {
+			if n, reps, kg, _ := models.SummarizeSets(sets); n == e.Sets && reps == e.Reps && kg == e.WeightKg {
+				e.SetList = sets
+			}
 		}
 		// Ukryte pola: co było w planie (wiersz dodany ze „Start z planu").
 		if get("ex_from_plan", i) == "1" {

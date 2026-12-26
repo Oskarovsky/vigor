@@ -11,6 +11,9 @@
   </div>
   <input type="text" name="ex_note" value="{{.Note}}" placeholder="Notatka (opcjonalnie), np. ostatnia seria ciężko" maxlength="300" class="ex-note">
   <input type="hidden" name="ex_from_plan" value="{{if .FromPlan}}1{{else}}0{{end}}">
+  <input type="hidden" name="ex_catalog" value="{{.CatalogID}}">
+  <input type="hidden" name="ex_detail" value="{{setsDetail .SetList}}">
+  {{if .SetList}}<span class="plan-hint">Serie: {{.SetsLine}}</span>{{end}}
   <input type="hidden" name="ex_psets" value="{{.PlannedSets}}">
   <input type="hidden" name="ex_preps" value="{{.PlannedReps}}">
   <input type="hidden" name="ex_pweight" value="{{.PlannedWeightKg}}">
@@ -136,6 +139,8 @@
       <div class="li-body">
         <a href="{{$e.History}}" class="ex-link"><b>{{$e.Name}}</b> <span class="muted small">historia ›</span></a>
         <span>{{if $e.Summary}}{{$e.Summary}}{{else}}<span class="muted">bez liczb</span>{{end}}</span>
+        {{if $e.SetList}}<span class="muted small">serie: {{$e.SetsLine}}</span>{{end}}
+        {{with catalogFor $e.CatalogID $e.Name}}<a class="muted small" href="/exercises/{{.ID}}">👀 jak to robić ›</a>{{end}}
         {{if $e.FromPlan}}<span class="cmp-line">{{template "cmp" $e.VsPlan}} plan: {{if $e.PlannedSummary}}{{$e.PlannedSummary}}{{else}}—{{end}}</span>{{end}}
         {{if $e.Prev}}<span class="cmp-line">{{template "cmp" $e.VsPrev}} poprzednio ({{datePL $e.Prev.Date}}): {{if $e.Prev.Summary}}{{$e.Prev.Summary}}{{else}}—{{end}}</span>{{end}}
         {{if $e.Note}}<span class="muted small">{{$e.Note}}</span>{{end}}

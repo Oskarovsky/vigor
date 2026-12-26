@@ -44,6 +44,12 @@ echo "==> Upload binarki (kopia poprzedniej: vigor.bak)"
 "${SCP[@]}" "$ROOT/bin/vigor-linux" "root@$HOST:$REMOTE_DIR/vigor.new"
 "${SSH[@]}" "cd '$REMOTE_DIR' && { [ -f vigor ] && cp -p vigor vigor.bak || true; } && mv -f vigor.new vigor && chmod 755 vigor && chown -R vigor:vigor '$REMOTE_DIR'"
 
+echo "==> Zdjęcia ćwiczeń (jednorazowo, ~120 MB)"
+if ! "${SSH[@]}" "test -f '$REMOTE_DIR/media/ex/Barbell_Squat/1.jpg'"; then
+  "${SSH[@]}" "bash -s '$REMOTE_DIR/media'" < "$ROOT/deploy/fetch-exercise-media.sh"
+  "${SSH[@]}" "chown -R vigor:vigor '$REMOTE_DIR/media'"
+fi
+
 echo "==> systemd"
 "${SCP[@]}" "$ROOT/deploy/vigor.service" "root@$HOST:/etc/systemd/system/vigor.service"
 "${SSH[@]}" "systemctl daemon-reload && systemctl enable vigor >/dev/null 2>&1; systemctl restart vigor && sleep 1 && systemctl is-active vigor"

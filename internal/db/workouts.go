@@ -16,7 +16,7 @@ var ErrNotFound = errors.New("nie znaleziono")
 const workoutSelect = `
 SELECT w.*, p.title AS plan_title,
        (SELECT COUNT(*) FROM workout_exercises e WHERE e.workout_id = w.id) AS ex_count,
-       (SELECT COALESCE(SUM(e.sets * e.reps * e.weight_kg), 0) FROM workout_exercises e WHERE e.workout_id = w.id) AS volume_kg
+       (SELECT COALESCE(SUM(e.volume_kg), 0) FROM workout_exercises e WHERE e.workout_id = w.id) AS volume_kg
 FROM workouts w LEFT JOIN plans p ON p.id = w.plan_id`
 
 // planForUser zwraca plan_id tylko, jeśli plan należy do użytkownika (inaczej NULL).
@@ -34,14 +34,52 @@ func planForUser(tx *sqlx.Tx, userID int64, planID sql.NullInt64) sql.NullInt64 
 
 func insertExercises(tx *sqlx.Tx, workoutID int64, ex []models.Exercise) error {
 	for i, e := range ex {
-		if _, err := tx.Exec(`INSERT INTO workout_exercises (workout_id, position, name, sets, reps, weight_kg, note,
-			from_plan, planned_sets, planned_reps, planned_weight_kg) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		vol := float64(e.Sets*e.Reps) * e.WeightKg
+		if len(e.SetList) > 0 {
+			_, _, _, vol = models.SummarizeSets(e.SetList)
+		}
+		res, err := tx.Exec(`INSERT INTO workout_exercises (workout_id, position, name, sets, reps, weight_kg, note,
+			from_plan, planned_sets, planned_reps, planned_weight_kg, catalog_id, volume_kg)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			workoutID, i, e.Name, e.Sets, e.Reps, e.WeightKg, e.Note,
-			e.FromPlan, e.PlannedSets, e.PlannedReps, e.PlannedWeightKg); err != nil {
+			e.FromPlan, e.PlannedSets, e.PlannedReps, e.PlannedWeightKg, e.CatalogID, vol)
+		if err != nil {
 			return err
+		}
+		exID, _ := res.LastInsertId()
+		for j, s := range e.SetList {
+			if _, err := tx.Exec(`INSERT INTO workout_sets (exercise_id, position, reps, weight_kg) VALUES (?, ?, ?, ?)`,
+				exID, j, s.Reps, s.WeightKg); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
+}
+
+// loadSets dopina serie do ćwiczeń.
+func loadSets(d *sqlx.DB, ex []models.Exercise) {
+	if len(ex) == 0 {
+		return
+	}
+	idx := map[int64]int{}
+	ids := make([]any, len(ex))
+	for i, e := range ex {
+		idx[e.ID] = i
+		ids[i] = e.ID
+	}
+	q, args, err := sqlx.In(`SELECT * FROM workout_sets WHERE exercise_id IN (?) ORDER BY position, id`, ids)
+	if err != nil {
+		return
+	}
+	var sets []models.Set
+	if err := d.Select(&sets, d.Rebind(q), args...); err != nil {
+		return
+	}
+	for _, s := range sets {
+		i := idx[s.ExerciseID]
+		ex[i].SetList = append(ex[i].SetList, s)
+	}
 }
 
 func CreateWorkout(d *sqlx.DB, w models.Workout, ex []models.Exercise) (int64, error) {
@@ -101,12 +139,13 @@ func GetWorkout(d *sqlx.DB, userID, id int64) (*models.Workout, []models.Exercis
 	}
 	var ex []models.Exercise
 	err := d.Select(&ex, `SELECT * FROM workout_exercises WHERE workout_id = ? ORDER BY position, id`, id)
+	loadSets(d, ex)
 	return &w, ex, err
 }
 
 func ListWorkouts(d *sqlx.DB, userID int64, limit int) ([]models.Workout, error) {
 	var ws []models.Workout
-	err := d.Select(&ws, workoutSelect+` WHERE w.user_id = ? ORDER BY w.date DESC, w.id DESC LIMIT ?`, userID, limit)
+	err := d.Select(&ws, workoutSelect+` WHERE w.user_id = ? AND w.status = 'done' ORDER BY w.date DESC, w.id DESC LIMIT ?`, userID, limit)
 	return ws, err
 }
 
@@ -129,14 +168,14 @@ func WorkoutStats(d *sqlx.DB, userID int64, today time.Time) models.Stats {
 	weekStart := day(today.AddDate(0, 0, -wd))
 	monthStart := day(time.Date(today.Year(), today.Month(), 1, 0, 0, 0, 0, today.Location()))
 
-	_ = d.Get(&s.Total, `SELECT COUNT(*) FROM workouts WHERE user_id = ?`, userID)
-	_ = d.QueryRow(`SELECT COUNT(*), COALESCE(SUM(duration_min), 0) FROM workouts WHERE user_id = ? AND date >= ? AND date <= ?`,
+	_ = d.Get(&s.Total, `SELECT COUNT(*) FROM workouts WHERE user_id = ? AND status = 'done'`, userID)
+	_ = d.QueryRow(`SELECT COUNT(*), COALESCE(SUM(duration_min), 0) FROM workouts WHERE user_id = ? AND status = 'done' AND date >= ? AND date <= ?`,
 		userID, weekStart, day(today)).Scan(&s.WeekCount, &s.WeekMinutes)
-	_ = d.Get(&s.MonthCount, `SELECT COUNT(*) FROM workouts WHERE user_id = ? AND date >= ? AND date <= ?`,
+	_ = d.Get(&s.MonthCount, `SELECT COUNT(*) FROM workouts WHERE user_id = ? AND status = 'done' AND date >= ? AND date <= ?`,
 		userID, monthStart, day(today))
 
 	var dates []string
-	_ = d.Select(&dates, `SELECT DISTINCT date FROM workouts WHERE user_id = ? AND date <= ? ORDER BY date DESC LIMIT 400`,
+	_ = d.Select(&dates, `SELECT DISTINCT date FROM workouts WHERE user_id = ? AND status = 'done' AND status = 'done' AND date <= ? ORDER BY date DESC LIMIT 400`,
 		userID, day(today))
 	has := map[string]bool{}
 	for _, x := range dates {

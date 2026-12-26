@@ -46,6 +46,11 @@ func BodyWeight(d *sqlx.DB, id int64) float64 {
 	return w
 }
 
+func SetPassword(d *sqlx.DB, id int64, hash string) error {
+	_, err := d.Exec(`UPDATE users SET password_hash = ? WHERE id = ?`, hash, id)
+	return err
+}
+
 func SaveAIPrefs(d *sqlx.DB, id int64, prefsJSON string) error {
 	_, err := d.Exec(`UPDATE users SET ai_prefs = ? WHERE id = ?`, prefsJSON, id)
 	return err

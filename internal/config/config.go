@@ -11,6 +11,7 @@ type Config struct {
 	DBPath        string
 	SessionSecret string
 	SecureCookie  bool
+	MediaDir      string
 }
 
 const DevSecret = "dev-insecure-change-me"
@@ -28,5 +29,6 @@ func Load() Config {
 		DBPath:        env("VIGOR_DB", "./data/vigor.db"),
 		SessionSecret: env("VIGOR_SESSION_SECRET", DevSecret),
 		SecureCookie:  env("VIGOR_SECURE_COOKIE", "1") != "0",
+		MediaDir:      env("VIGOR_MEDIA", "./data/media"),
 	}
 }

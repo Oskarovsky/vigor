@@ -1,0 +1,192 @@
+{{define "start"}}
+{{template "head" .}}
+<body>
+{{template "top" "/"}}
+<main class="wrap">
+  <h1 class="page">Trening</h1>
+  <p class="sub">Jak chcesz zacząć?</p>
+
+  <form method="post" action="/live/start">{{template "csrf" .CSRF}}
+    <button class="go-big" type="submit">
+      <span class="go-ic">▶</span>
+      <span><b>Zaczynam teraz</b><small>Stoper rusza, ćwiczenia i serie dodajesz na bieżąco</small></span>
+    </button>
+  </form>
+
+  {{if .Data.Plans}}
+  <h2 class="sec">Z planu</h2>
+  {{range .Data.Plans}}{{$p := .Plan}}
+  <div class="card tight">
+    <b>{{$p.Title}}</b>
+    <div class="day-btns">
+      {{range .Days}}
+      <form method="post" action="/live/start">{{template "csrf" $.CSRF}}
+        <input type="hidden" name="plan" value="{{$p.ID}}"><input type="hidden" name="day" value="{{.}}">
+        <button class="btn" type="submit">▶ {{if .}}{{.}}{{else}}Cały plan{{end}}</button></form>
+      {{end}}
+    </div>
+  </div>
+  {{end}}
+  {{end}}
+
+  <h2 class="sec">Inny rodzaj</h2>
+  <div class="kind-grid">
+    {{range workoutKinds}}{{if ne .Key "sila"}}
+    <form method="post" action="/live/start">{{template "csrf" $.CSRF}}<input type="hidden" name="kind" value="{{.Key}}">
+      <button class="kind-btn" type="submit"><span>{{.Icon}}</span>{{.Label}}</button></form>
+    {{end}}{{end}}
+  </div>
+
+  <a class="btn block mt" href="/workouts/new">✍️ Wpisz trening, który już zrobiłeś</a>
+</main>
+{{template "tabs" .}}
+</body></html>
+{{end}}
+
+{{define "live"}}
+{{template "head" .}}
+<body class="live-body">
+<header class="top live-top">
+  <div class="top-in">
+    <a class="back" href="/" aria-label="Dziennik">‹</a>
+    <div class="live-clock"><span class="dot-rec"></span><b data-clock="{{.Data.StartUnix}}">0:00</b></div>
+    <a class="btn sm lime" href="/live/{{.Data.Workout.ID}}/finish">Zakończ</a>
+  </div>
+</header>
+<main class="wrap" id="live-root" data-live-id="{{.Data.Workout.ID}}" data-csrf="{{.CSRF}}">
+  {{template "live_root" .}}
+</main>
+</body></html>
+{{end}}
+
+{{define "live_root"}}
+{{$d := .Data}}{{$wid := $d.Workout.ID}}{{$csrf := .CSRF}}
+<div class="live-head">
+  <h1 class="page">{{$d.Workout.Title}}</h1>
+  <p class="sub">{{len $d.Exercises}} ćw. · {{$d.TotalSets}} {{if eq $d.TotalSets 1}}seria{{else}}serii{{end}}</p>
+</div>
+
+{{if $d.LastSetUnix}}<div class="rest" data-rest="{{$d.LastSetUnix}}">⏱️ Przerwa <b>0:00</b></div>{{end}}
+
+{{range $d.Exercises}}{{$e := .}}
+<section class="lx {{if eq .ID $d.Open}}open{{end}}" id="ex-{{.ID}}">
+  <button type="button" class="lx-head" data-toggle-ex>
+    {{if .HasCat}}{{if .Cat.Images}}<img class="lx-thumb" src="{{.Cat.Image 0}}" alt="" loading="lazy">{{else}}<span class="lx-thumb ph">💪</span>{{end}}{{else}}<span class="lx-thumb ph">💪</span>{{end}}
+    <span class="lx-title"><b>{{.Name}}</b>
+      <small>{{if .SetList}}{{.SetsLine}}{{else if .FromPlan}}plan: {{if .PlannedSummary}}{{.PlannedSummary}}{{else}}—{{end}}{{else}}stuknij, aby dodać serię{{end}}</small></span>
+    {{if .SetList}}<span class="lx-count">{{len .SetList}}</span>{{end}}
+  </button>
+  <div class="lx-body">
+    {{if .SetList}}
+    <ol class="set-list">
+      {{range $i, $s := .SetList}}
+      <li><span class="sn">{{inc $i}}</span><span class="sv">{{$s.Label}}</span>
+        <form method="post" action="/live/{{$wid}}/set/delete" data-live>{{template "csrf" $csrf}}
+          <input type="hidden" name="set_id" value="{{$s.ID}}"><input type="hidden" name="exercise_id" value="{{$e.ID}}">
+          <button class="icon-btn" type="submit" aria-label="Usuń serię">✕</button></form></li>
+      {{end}}
+    </ol>
+    {{end}}
+
+    <form method="post" action="/live/{{$wid}}/set" class="logger" data-live>{{template "csrf" $csrf}}
+      <input type="hidden" name="exercise_id" value="{{.ID}}">
+      <div class="step">
+        <span class="step-cap">Powtórzenia</span>
+        <div class="step-row">
+          <button type="button" class="sbtn" data-step="-1" data-for="reps-{{.ID}}">−</button>
+          <input id="reps-{{.ID}}" name="reps" type="number" inputmode="numeric" min="0" max="1000" value="{{.NextReps}}">
+          <button type="button" class="sbtn" data-step="1" data-for="reps-{{.ID}}">+</button>
+        </div>
+      </div>
+      <div class="step">
+        <span class="step-cap">Kilogramy</span>
+        <div class="step-row">
+          <button type="button" class="sbtn" data-step="-2.5" data-for="kg-{{.ID}}">−</button>
+          <input id="kg-{{.ID}}" name="kg" type="text" inputmode="decimal" value="{{kg .NextKg}}">
+          <button type="button" class="sbtn" data-step="2.5" data-for="kg-{{.ID}}">+</button>
+        </div>
+      </div>
+      <button class="btn primary block big" type="submit">✓ Zapisz serię {{inc (len .SetList)}}</button>
+    </form>
+
+    <div class="lx-foot">
+      {{if .Last}}<span class="muted small">Ostatnio: {{if .Last.SetList}}{{.Last.SetsLine}}{{else}}{{.Last.Summary}}{{end}}</span>{{end}}
+      <span class="spacer"></span>
+      {{if .HasCat}}<a class="btn sm" href="/exercises/{{.Cat.ID}}">Jak to robić?</a>{{end}}
+      <form method="post" action="/live/{{$wid}}/exercise/delete" data-live data-confirm="Usunąć to ćwiczenie z treningu?">{{template "csrf" $csrf}}
+        <input type="hidden" name="exercise_id" value="{{.ID}}"><button class="btn sm danger" type="submit">Usuń</button></form>
+    </div>
+  </div>
+</section>
+{{end}}
+
+<section class="add-ex card">
+  <b>{{if $d.Exercises}}Następne ćwiczenie{{else}}Jakie ćwiczenie robisz?{{end}}</b>
+  <form method="post" action="/live/{{$wid}}/exercise" data-live class="picker" autocomplete="off">{{template "csrf" $csrf}}
+    <input type="hidden" name="catalog_id" value="">
+    <input type="search" name="name" placeholder="Szukaj, np. przysiad, wyciskanie, pompki" data-picker maxlength="120" enterkeyhint="done">
+    <div class="pick-results" hidden></div>
+    <button class="btn primary block" type="submit">+ Dodaj</button>
+  </form>
+  {{if $d.Recent}}
+  <div class="recent">
+    <span class="muted small">Ostatnio robione:</span>
+    <div class="chips">
+      {{range $d.Recent}}
+      <form method="post" action="/live/{{$wid}}/exercise" data-live>{{template "csrf" $csrf}}
+        <input type="hidden" name="name" value="{{.Name}}"><input type="hidden" name="catalog_id" value="{{.CatalogID}}">
+        <button class="chip-btn" type="submit">+ {{.Name}}</button></form>
+      {{end}}
+    </div>
+  </div>
+  {{end}}
+</section>
+
+<div class="live-end">
+  <a class="btn primary block big" href="/live/{{$wid}}/finish">🏁 Zakończ trening</a>
+  <form method="post" action="/live/{{$wid}}/discard" data-confirm="Odrzucić ten trening? Nic nie zostanie zapisane.">{{template "csrf" $csrf}}
+    <button class="btn block ghost" type="submit">Odrzuć trening</button></form>
+</div>
+{{end}}
+
+{{define "live_finish"}}
+{{template "head" .}}
+<body>
+{{$d := .Data}}{{$w := $d.Workout}}
+{{template "top" (printf "/live/%d" $w.ID)}}
+<main class="wrap">
+  <div class="done-hero">
+    <div class="big">🏁</div>
+    <h1 class="page">Dobra robota!</h1>
+    <p class="sub">{{hours $w.DurationMin}} · {{len $d.Exercises}} ćw. · {{$d.Sets}} serii{{if $d.Volume}} · {{tons $d.Volume}}{{end}}</p>
+  </div>
+  <form method="post" action="/live/{{$w.ID}}/finish" class="stack">
+    {{template "csrf" .CSRF}}
+    <input type="hidden" name="date" value="{{$w.Date}}">
+    <div class="card">
+      <span class="cap">Jak się czułeś?</span>
+      <div class="feel">
+        {{range $i, $f := feelings}}<label><input type="radio" name="feeling" value="{{inc $i}}" {{if eq (inc $i) 4}}checked{{end}}><span>{{$f}}</span></label>{{end}}
+      </div>
+    </div>
+    <div class="card">
+      <label class="field"><span class="cap">Nazwa</span><input type="text" name="title" value="{{$w.Title}}" maxlength="120"></label>
+      <div class="chips">
+        {{range workoutKinds}}<label class="chip"><input type="radio" name="kind" value="{{.Key}}" {{if eq .Key $w.Kind}}checked{{end}}><span>{{.Icon}} {{.Label}}</span></label>{{end}}
+      </div>
+      <div class="grid2 mt">
+        <label class="field"><span class="cap">Cały trening (min)</span><input type="number" name="duration_min" value="{{$w.DurationMin}}" inputmode="numeric" min="0" max="1440"></label>
+        <label class="field"><span class="cap">Czas pracy (min)</span><input type="number" name="work_min" value="{{nonzero $w.WorkMin}}" inputmode="numeric" min="0" max="1440" placeholder="bez przerw"></label>
+      </div>
+      <div class="grid2">
+        <label class="field"><span class="cap">Waga przed (kg)</span><input type="text" name="weight_before" inputmode="decimal" placeholder="{{if $d.BodyKg}}{{kg $d.BodyKg}}{{else}}opcjonalnie{{end}}"></label>
+        <label class="field"><span class="cap">Waga po (kg)</span><input type="text" name="weight_after" inputmode="decimal" placeholder="opcjonalnie"></label>
+      </div>
+      <label class="field"><span class="cap">Kalorie (kcal)</span><input type="number" name="calories" inputmode="numeric" min="0" max="20000" placeholder="puste = szacunek aplikacji"></label>
+      <label class="field"><span class="cap">Notatki</span><textarea name="notes" rows="2" placeholder="Jak poszło? Co następnym razem?"></textarea></label>
+    </div>
+    <div class="sticky-save"><button class="btn primary block big" type="submit">Zapisz trening</button></div>
+  </form>
+</main>
+</body></html>
+{{end}}
