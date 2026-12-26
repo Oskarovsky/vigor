@@ -15,6 +15,7 @@
   <link rel="icon" href="/static/icons/icon-192.png" type="image/png">
   <title>{{.Title}} · Vigor</title>
   <link rel="stylesheet" href="/static/css/app.css">
+  {{if eq .Nav "places"}}<link rel="stylesheet" href="/static/vendor/leaflet.css"><script src="/static/vendor/leaflet.js" defer></script>{{end}}
   <script src="/static/js/app.js" defer></script>
 </head>
 {{end}}
@@ -24,7 +25,11 @@
   <div class="top-in">
     {{if .}}<a class="back" href="{{.}}" aria-label="Wstecz">‹</a>{{end}}
     <div class="brand">VIG<b>OR</b></div>
-    <a class="me" href="/profile" aria-label="Profil">👤</a>
+    <nav class="top-links">
+      <a href="/stats" aria-label="Statystyki">📊</a>
+      <a href="/notes" aria-label="Notatki">📝</a>
+      <a href="/profile" aria-label="Profil">👤</a>
+    </nav>
   </div>
 </header>
 {{end}}
@@ -33,9 +38,9 @@
 <nav class="tabs" aria-label="Menu">
   <a href="/" class="{{if eq .Nav "journal"}}on{{end}}"><span class="ic">📓</span>Dziennik</a>
   <a href="/plans" class="{{if eq .Nav "plans"}}on{{end}}"><span class="ic">🗂️</span>Plany</a>
-  <a href="/workouts/new" class="fab" aria-label="Dodaj trening"><span>+</span></a>
-  <a href="/stats" class="{{if eq .Nav "stats"}}on{{end}}"><span class="ic">📊</span>Statystyki</a>
-  <a href="/notes" class="{{if eq .Nav "notes"}}on{{end}}"><span class="ic">📝</span>Notatki</a>
+  <a href="/start" class="fab{{if eq .Nav "start"}} on{{end}}" aria-label="Trening"><span>▶</span></a>
+  <a href="/exercises" class="{{if eq .Nav "exercises"}}on{{end}}"><span class="ic">💪</span>Ćwiczenia</a>
+  <a href="/places" class="{{if eq .Nav "places"}}on{{end}}"><span class="ic">📍</span>Miejsca</a>
 </nav>
 {{end}}
 

@@ -15,6 +15,15 @@ Epleya, wykres), czas całego treningu i czas pracy, waga przed/po, kalorie (sza
 albo wpisane ręcznie — `calories_auto`), `/stats`: 12 tygodni (treningi/czas/kcal/tonaż), miesiąc vs
 ten sam okres miesiąca wcześniej, waga ciała, rodzaje treningów, top ćwiczeń.
 
+Etap 1b: **tryb „Trenuję teraz"** (`/live/*`, `workouts.status='live'`, serie w `workout_sets`; podsumowanie
+ćwiczenia = liczba serii + najcięższa seria, tonaż z serii w `workout_exercises.volume_kg`), **katalog
+897 ćwiczeń** (`internal/catalog`, free-exercise-db — domena publiczna, polskie tłumaczenia przez Gemini:
+`tools/catalog/`), zdjęcia start/koniec jako animacja (pliki poza binarką: `/opt/vigor/media/ex/<id>/{0,1}.jpg`,
+`deploy/fetch-exercise-media.sh`), **baza miejsc** (`/places`: OpenStreetMap — Overpass + Nominatim, pamięć
+obszarów `place_tiles` 30 dni, oceny 1–5 i opinie, dodawanie własnych miejsc; mapa Leaflet z `static/vendor`).
+Konta bez e-maila tylko przez `vigor adduser <login> <hasło>` (na produkcji testowe `admin`/`admin` — **zwykłe
+konto, nigdy z uprawnieniami admina**).
+
 ## Plan rozwoju
 1. ✅ Dziennik, plany, notatki, plan z AI.
 2. Trener ↔ podopieczni: zaproszenia, wgląd w treningi, układanie planów podopiecznym
@@ -44,9 +53,9 @@ ten sam okres miesiąca wcześniej, waga ciała, rodzaje treningów, top ćwicze
 - Ikony generowane skryptem (ciemne tło, limonkowe „V"); kolory: `--ink #0f1115`, `--lime #c8f542`.
 
 ## Schemat bazy
-`CREATE TABLE IF NOT EXISTS` w `internal/db/db.go`. Produkcja jeszcze bez danych przy pierwszym
-wdrożeniu; **każda późniejsza nowa kolumna wymaga migracji (`ALTER TABLE ... ADD COLUMN`)** — dopisz
-mechanizm migracji przy pierwszej takiej zmianie.
+`CREATE TABLE IF NOT EXISTS` w `internal/db/db.go` + migracje: **nowa kolumna w istniejącej tabeli =
+wpis w `columns` (ALTER TABLE ADD COLUMN przy starcie)**, nie tylko w `schema`. Test: `TestMigrateOldDatabase`.
+Miejsca i opinie są wspólne (katalog), treningi/plany/notatki prywatne.
 
 ## Wykresy
 Jedna seria na wykres, kolory marki (słupki szare, bieżący tydzień `--ink`, podświetlenie `--lime-d`),
@@ -59,7 +68,8 @@ cudze = 404. Trening można podpiąć tylko pod własny plan (`planForUser`). Te
 danych tylko przez jawną relację trener–podopieczny.
 
 ## Komendy
-- Lokalnie: `VIGOR_SECURE_COOKIE=0 go run ./cmd/vigor` → http://127.0.0.1:8094
+- Lokalnie: `./deploy/fetch-exercise-media.sh` (zdjęcia do `./data/media`), potem
+  `VIGOR_SECURE_COOKIE=0 go run ./cmd/vigor` → http://127.0.0.1:8094
   (bez `VIGOR_GEMINI_KEY` generator AI wyłączony; bez sekretu sesji i z `SECURE_COOKIE=1` start odmawia).
 - Testy: `go build ./... && go vet ./... && go test ./...` (CI robi to samo + gofmt).
 

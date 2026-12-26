@@ -7,6 +7,18 @@
   <h1 class="page">Cześć{{if .User}}, {{.User.DisplayName}}{{end}} 👋</h1>
   <p class="sub">{{datePL $d.Today}}</p>
 
+  {{if $d.Live}}
+  <a class="live-banner" href="/live/{{$d.Live.ID}}">
+    <span class="dot-rec"></span><span><b>Trening trwa</b><small>{{$d.Live.Title}}</small></span>
+    <b class="lb-clock" data-clock="{{unix $d.Live.StartedAt}}">0:00</b><span class="lb-go">Wróć ›</span>
+  </a>
+  {{else}}
+  <form method="post" action="/live/start">{{template "csrf" .CSRF}}
+    <button class="go-big" type="submit"><span class="go-ic">▶</span>
+      <span><b>Zaczynam trening</b><small>Dodawaj ćwiczenia i serie na bieżąco</small></span></button>
+  </form>
+  {{end}}
+
   <section class="stats">
     <div class="stat hot"><b>{{$d.Stats.Streak}}</b><span>{{if eq $d.Stats.Streak 1}}dzień{{else}}dni{{end}} z rzędu</span></div>
     <div class="stat"><b>{{$d.Stats.WeekCount}}</b><span>w tym tygodniu</span></div>
@@ -42,10 +54,10 @@
   <div class="empty card">
     <div class="big">🏁</div>
     <b>Pierwszy trening czeka</b>
-    <p class="muted">Zapisz, co dziś zrobiłeś: ćwiczenia, serie, ciężary i samopoczucie. Albo najpierw ułóż plan.</p>
+    <p class="muted">Stuknij „Zaczynam trening” na siłowni albo wpisz trening, który już zrobiłeś.</p>
     <div class="row-btns">
-      <a class="btn primary" href="/workouts/new">+ Dodaj trening</a>
-      <a class="btn" href="/plans/new">Ułóż plan</a>
+      <a class="btn" href="/workouts/new">Wpisz odbyty trening</a>
+      <a class="btn" href="/plans/ai">✨ Plan z AI</a>
     </div>
   </div>
   {{end}}

@@ -1,0 +1,135 @@
+{{define "places"}}
+{{template "head" .}}
+<body>
+{{template "top" ""}}
+{{$d := .Data}}{{$q := $d.Q}}
+<main class="wrap">
+  <h1 class="page">Miejsca do trenowania</h1>
+  <p class="sub">Siłownie, boiska, hale, baseny i bieżnie w okolicy, z ocenami użytkowników.</p>
+
+  <form method="get" action="/places" class="searchbar row-search" data-places-form>
+    <input type="search" name="q" value="{{$q.Q}}" placeholder="Miasto lub dzielnica, np. Wrocław" enterkeyhint="search">
+    <input type="hidden" name="lat" value=""><input type="hidden" name="lon" value="">
+    {{if $q.Kind}}<input type="hidden" name="kind" value="{{$q.Kind}}">{{end}}
+    <button type="button" class="btn primary" data-near-me>📍 Blisko mnie</button>
+  </form>
+  {{if $q.Err}}<div class="notice err">{{$q.Err}}</div>{{end}}
+  {{if $d.Warn}}<div class="notice err small">{{$d.Warn}}</div>{{end}}
+
+  {{if $d.Has}}
+  <div class="chips scroll">
+    <a class="chip-link {{if not $q.Kind}}on{{end}}" href="/places?lat={{$q.Lat}}&lon={{$q.Lon}}">Wszystkie</a>
+    {{range $d.Kinds}}<a class="chip-link {{if eq $q.Kind .Key}}on{{end}}" href="/places?lat={{$q.Lat}}&lon={{$q.Lon}}&kind={{.Key}}">{{.Icon}} {{.Label}}</a>{{end}}
+  </div>
+  <div id="map" class="map" data-lat="{{$q.Lat}}" data-lon="{{$q.Lon}}" data-places="{{$d.MapJSON}}" data-kind="{{$q.Kind}}"></div>
+  <p class="muted small">{{$q.Label}} · {{len $d.List}} miejsc w promieniu 5 km</p>
+
+  {{range $d.List}}
+  <a class="place" href="/places/{{.ID}}">
+    <span class="place-ic">{{.KindInfo.Icon}}</span>
+    <span class="place-body">
+      <span class="place-name">{{.Title}}</span>
+      <span class="muted small">{{.KindInfo.Label}}{{if .Address}} · {{.Address}}{{end}}</span>
+      {{if .Reviews}}<span class="rating"><span class="stars">{{stars .Rating}}</span> {{f1 .Rating}} ({{.Reviews}})</span>{{end}}
+    </span>
+    <span class="dist">{{f1 .Distance}} km</span>
+  </a>
+  {{else}}
+  <div class="empty card"><b>Brak miejsc w tej okolicy</b><p class="muted">Znasz jakieś? Dodaj je dla innych.</p></div>
+  {{end}}
+  <a class="btn block mt" href="/places/new?lat={{$q.Lat}}&lon={{$q.Lon}}">+ Dodaj miejsce</a>
+  {{else}}
+  <div class="empty card">
+    <div class="big">🗺️</div>
+    <b>Gdzie szukamy?</b>
+    <p class="muted">Stuknij „Blisko mnie” albo wpisz miasto.</p>
+  </div>
+  {{end}}
+  <p class="muted small center mt">Dane miejsc: © autorzy OpenStreetMap (ODbL).</p>
+</main>
+{{template "tabs" .}}
+</body></html>
+{{end}}
+
+{{define "place_view"}}
+{{template "head" .}}
+<body>
+{{template "top" "/places"}}
+{{$p := .Data.P}}{{$mine := .Data.Mine}}
+<main class="wrap">
+  <div class="hero-card">
+    <div class="hero-ic">{{$p.KindInfo.Icon}}</div>
+    <div>
+      <h1 class="page">{{$p.Title}}</h1>
+      <p class="sub">{{$p.KindInfo.Label}}{{if $p.Sport}} · {{sportPL $p.Sport}}{{end}}</p>
+    </div>
+  </div>
+  {{if $p.Reviews}}<p class="rating big-rating"><span class="stars">{{stars $p.Rating}}</span> <b>{{f1 $p.Rating}}</b> · {{$p.Reviews}} {{if eq $p.Reviews 1}}opinia{{else}}opinii{{end}}</p>{{end}}
+
+  <div id="map" class="map small-map" data-lat="{{$p.Lat}}" data-lon="{{$p.Lon}}" data-single="1" data-icon="{{$p.KindInfo.Icon}}"></div>
+  <div class="card list">
+    {{if $p.Address}}<div class="li"><span>📫</span><div class="li-body">{{$p.Address}}</div></div>{{end}}
+    {{if $p.OpeningHours}}<div class="li"><span>🕒</span><div class="li-body">{{$p.OpeningHours}}</div></div>{{end}}
+    {{if $p.Phone}}<a class="li" href="tel:{{$p.Phone}}"><span>📞</span><div class="li-body">{{$p.Phone}}</div></a>{{end}}
+    {{if $p.Website}}<a class="li" href="{{$p.Website}}" target="_blank" rel="noopener nofollow"><span>🌐</span><div class="li-body">{{$p.Website}}</div></a>{{end}}
+    <a class="li" href="https://www.google.com/maps/dir/?api=1&destination={{$p.Lat}},{{$p.Lon}}" target="_blank" rel="noopener"><span>🧭</span><div class="li-body"><b>Prowadź do miejsca</b></div></a>
+  </div>
+
+  <h2 class="sec" id="opinie">Opinie</h2>
+  {{if .Data.Saved}}<div class="notice info">Dziękujemy za opinię ✓</div>{{end}}
+  <div class="card">
+    <b>{{if $mine}}Twoja ocena{{else}}Oceń to miejsce{{end}}</b>
+    <form method="post" action="/places/{{$p.ID}}/review">
+      {{template "csrf" .CSRF}}
+      <div class="star-input">
+        {{range $i := seq 5}}<label><input type="radio" name="rating" value="{{.}}" {{if $mine}}{{if eq $mine.Rating .}}checked{{end}}{{end}} required><span>★</span></label>{{end}}
+      </div>
+      <textarea name="body" rows="3" maxlength="2000" placeholder="Co warto wiedzieć? Sprzęt, tłok, ceny, szatnie…">{{if $mine}}{{$mine.Body}}{{end}}</textarea>
+      <button class="btn primary block mt" type="submit">{{if $mine}}Zapisz zmiany{{else}}Dodaj opinię{{end}}</button>
+    </form>
+    {{if $mine}}<form method="post" action="/places/{{$p.ID}}/review/delete" data-confirm="Usunąć Twoją opinię?">{{template "csrf" .CSRF}}
+      <button class="btn block ghost" type="submit">Usuń moją opinię</button></form>{{end}}
+  </div>
+  {{range .Data.Reviews}}
+  <div class="review">
+    <div class="row-between"><b>{{.Author}}</b><span class="stars">{{stars (float .Rating)}}</span></div>
+    {{if .Body}}<p>{{nl2br .Body}}</p>{{end}}
+    <span class="muted small">{{slice .CreatedAt 0 10}}</span>
+  </div>
+  {{else}}
+  <p class="muted">Nikt jeszcze nie ocenił tego miejsca. Bądź pierwszy!</p>
+  {{end}}
+  {{if $p.OSMKey.Valid}}<p class="muted small center mt">Dane: © autorzy OpenStreetMap (ODbL).</p>{{end}}
+</main>
+{{template "tabs" .}}
+</body></html>
+{{end}}
+
+{{define "place_new"}}
+{{template "head" .}}
+<body>
+{{template "top" "/places"}}
+<main class="wrap">
+  <h1 class="page">Dodaj miejsce</h1>
+  <p class="sub">Przesuń mapę tak, by pinezka wskazywała miejsce.</p>
+  {{if .Error}}<div class="notice err">{{.Error}}</div>{{end}}
+  <form method="post" action="/places" class="stack">
+    {{template "csrf" .CSRF}}
+    <div id="map" class="map" data-pick="1" data-lat="{{.Data.Lat}}" data-lon="{{.Data.Lon}}"></div>
+    <input type="hidden" name="lat" value="{{.Data.Lat}}"><input type="hidden" name="lon" value="{{.Data.Lon}}">
+    <div class="card">
+      <label class="field"><span class="cap">Nazwa</span><input type="text" name="name" maxlength="120" required placeholder="np. Siłownia Kuźnia"></label>
+      <span class="cap">Rodzaj</span>
+      <div class="chips">{{range $i, $k := .Data.Kinds}}<label class="chip"><input type="radio" name="kind" value="{{$k.Key}}" {{if eq $i 0}}checked{{end}}><span>{{$k.Icon}} {{$k.Label}}</span></label>{{end}}</div>
+      <label class="field mt"><span class="cap">Adres (opcjonalnie)</span><input type="text" name="address" maxlength="200"></label>
+      <div class="grid2">
+        <label class="field"><span class="cap">Telefon</span><input type="tel" name="phone" maxlength="40"></label>
+        <label class="field"><span class="cap">Godziny</span><input type="text" name="opening_hours" maxlength="120" placeholder="np. 6–23"></label>
+      </div>
+      <label class="field"><span class="cap">Strona www</span><input type="url" name="website" maxlength="200" inputmode="url"></label>
+    </div>
+    <div class="sticky-save"><button class="btn primary block big" type="submit">Dodaj miejsce</button></div>
+  </form>
+</main>
+</body></html>
+{{end}}

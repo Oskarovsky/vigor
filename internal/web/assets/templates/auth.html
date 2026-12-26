@@ -9,7 +9,7 @@
   <div class="card">
     {{if .Error}}<div class="notice err">Błędny e-mail lub hasło.</div>{{end}}
     <form method="post" action="/login">
-      <label class="field"><span class="cap">E-mail</span><input type="email" name="email" autocomplete="email" inputmode="email" autocapitalize="off" required></label>
+      <label class="field"><span class="cap">E-mail lub login</span><input type="text" name="email" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" required></label>
       <label class="field"><span class="cap">Hasło</span><input type="password" name="password" autocomplete="current-password" required></label>
       <button class="btn primary block" type="submit">Zaloguj się</button>
     </form>

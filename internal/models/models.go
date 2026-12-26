@@ -85,6 +85,9 @@ type Workout struct {
 	CaloriesAuto bool          `db:"calories_auto"`
 	PlanID       sql.NullInt64 `db:"plan_id"`
 	PlanDay      string        `db:"plan_day"`
+	Status       string        `db:"status"` // done | live
+	StartedAt    string        `db:"started_at"`
+	EndedAt      string        `db:"ended_at"`
 	CreatedAt    string        `db:"created_at"`
 
 	// Pola wyliczane (z JOIN/podzapytań).
@@ -178,6 +181,81 @@ type Exercise struct {
 	PlannedSets     int     `db:"planned_sets"`
 	PlannedReps     int     `db:"planned_reps"`
 	PlannedWeightKg float64 `db:"planned_weight_kg"`
+	CatalogID       string  `db:"catalog_id"`
+	VolumeKg        float64 `db:"volume_kg"`
+
+	SetList []Set `db:"-"` // pojedyncze serie (gdy zapisywane na bieżąco)
+}
+
+// Set: jedna seria ćwiczenia.
+type Set struct {
+	ID         int64   `db:"id"`
+	ExerciseID int64   `db:"exercise_id"`
+	Position   int     `db:"position"`
+	Reps       int     `db:"reps"`
+	WeightKg   float64 `db:"weight_kg"`
+	CreatedAt  string  `db:"created_at"`
+}
+
+func (s Set) Label() string {
+	switch {
+	case s.WeightKg > 0 && s.Reps > 0:
+		return strconv.Itoa(s.Reps) + " × " + FormatKg(s.WeightKg) + " kg"
+	case s.Reps > 0:
+		return strconv.Itoa(s.Reps) + " powt."
+	case s.WeightKg > 0:
+		return FormatKg(s.WeightKg) + " kg"
+	}
+	return "—"
+}
+
+// SummarizeSets: podsumowanie serii → liczba serii, powtórzenia i ciężar serii najcięższej, tonaż.
+func SummarizeSets(sets []Set) (n, reps int, kg, volume float64) {
+	for _, s := range sets {
+		n++
+		volume += float64(s.Reps) * s.WeightKg
+		if s.WeightKg > kg || (s.WeightKg == kg && s.Reps > reps) {
+			kg, reps = s.WeightKg, s.Reps
+		}
+	}
+	return
+}
+
+// SetsDetail: "8x60;8x60;6x65" — zapis serii w ukrytym polu formularza edycji.
+func SetsDetail(sets []Set) string {
+	parts := make([]string, len(sets))
+	for i, s := range sets {
+		parts[i] = strconv.Itoa(s.Reps) + "x" + strconv.FormatFloat(s.WeightKg, 'f', -1, 64)
+	}
+	return strings.Join(parts, ";")
+}
+
+func ParseSetsDetail(s string) []Set {
+	var out []Set
+	for _, p := range strings.Split(s, ";") {
+		a, b, ok := strings.Cut(strings.TrimSpace(p), "x")
+		if !ok {
+			continue
+		}
+		r, err1 := strconv.Atoi(a)
+		kg, err2 := strconv.ParseFloat(b, 64)
+		if err1 != nil || err2 != nil || r < 0 || kg < 0 {
+			continue
+		}
+		out = append(out, Set{Reps: r, WeightKg: kg})
+		if len(out) >= 50 {
+			break
+		}
+	}
+	return out
+}
+
+func (e Exercise) SetsLine() string {
+	labels := make([]string, len(e.SetList))
+	for i, s := range e.SetList {
+		labels[i] = s.Label()
+	}
+	return strings.Join(labels, ", ")
 }
 
 func (e Exercise) Summary() string { return setsSummary(e.Sets, e.Reps, e.WeightKg) }
@@ -185,8 +263,13 @@ func (e Exercise) PlannedSummary() string {
 	return setsSummary(e.PlannedSets, e.PlannedReps, e.PlannedWeightKg)
 }
 
-// Volume: tonaż ćwiczenia (serie × powtórzenia × kg).
-func (e Exercise) Volume() float64 { return float64(e.Sets*e.Reps) * e.WeightKg }
+// Volume: tonaż ćwiczenia — z zapisanych serii, a bez nich serie × powtórzenia × kg.
+func (e Exercise) Volume() float64 {
+	if e.VolumeKg > 0 {
+		return e.VolumeKg
+	}
+	return float64(e.Sets*e.Reps) * e.WeightKg
+}
 func (e Exercise) PlannedVolume() float64 {
 	return float64(e.PlannedSets*e.PlannedReps) * e.PlannedWeightKg
 }

@@ -86,8 +86,8 @@ func WeeklySeries(d *sqlx.DB, userID int64, today time.Time, weeks int) []WeekPo
 		Volume   float64 `db:"volume"`
 	}{}
 	_ = d.Select(&rows, `SELECT w.date, w.duration_min, w.calories,
-		(SELECT COALESCE(SUM(e.sets*e.reps*e.weight_kg),0) FROM workout_exercises e WHERE e.workout_id = w.id) AS volume
-		FROM workouts w WHERE w.user_id = ? AND w.date >= ? AND w.date <= ?`,
+		(SELECT COALESCE(SUM(e.volume_kg),0) FROM workout_exercises e WHERE e.workout_id = w.id) AS volume
+		FROM workouts w WHERE w.user_id = ? AND w.status = 'done' AND w.date >= ? AND w.date <= ?`,
 		userID, start.Format("2006-01-02"), today.Format("2006-01-02"))
 	for _, r := range rows {
 		t, err := time.ParseInLocation("2006-01-02", r.Date, today.Location())
@@ -109,15 +109,15 @@ func PeriodTotals(d *sqlx.DB, userID int64, from, to string) Period {
 	var p Period
 	_ = d.Get(&p, `SELECT COUNT(*) AS cnt, COALESCE(SUM(duration_min),0) AS minutes, COALESCE(SUM(work_min),0) AS work_min,
 		COALESCE(SUM(calories),0) AS calories,
-		COALESCE(SUM((SELECT COALESCE(SUM(e.sets*e.reps*e.weight_kg),0) FROM workout_exercises e WHERE e.workout_id = w.id)),0) AS volume
-		FROM workouts w WHERE w.user_id = ? AND w.date >= ? AND w.date <= ?`, userID, from, to)
+		COALESCE(SUM((SELECT COALESCE(SUM(e.volume_kg),0) FROM workout_exercises e WHERE e.workout_id = w.id)),0) AS volume
+		FROM workouts w WHERE w.user_id = ? AND w.status = 'done' AND w.date >= ? AND w.date <= ?`, userID, from, to)
 	return p
 }
 
 func KindBreakdown(d *sqlx.DB, userID int64, from string) []KindCount {
 	var out []KindCount
 	_ = d.Select(&out, `SELECT kind, COUNT(*) AS cnt, COALESCE(SUM(duration_min),0) AS minutes FROM workouts
-		WHERE user_id = ? AND date >= ? GROUP BY kind ORDER BY cnt DESC`, userID, from)
+		WHERE user_id = ? AND status = 'done' AND date >= ? GROUP BY kind ORDER BY cnt DESC`, userID, from)
 	return out
 }
 
@@ -125,7 +125,7 @@ func TopExercises(d *sqlx.DB, userID int64, limit int) []ExerciseTop {
 	var out []ExerciseTop
 	_ = d.Select(&out, `SELECT MIN(e.name) AS name, COUNT(*) AS times, MAX(e.weight_kg) AS best_kg, MAX(w.date) AS last_date
 		FROM workout_exercises e JOIN workouts w ON w.id = e.workout_id
-		WHERE w.user_id = ? GROUP BY LOWER(TRIM(e.name)) ORDER BY times DESC, last_date DESC LIMIT ?`, userID, limit)
+		WHERE w.user_id = ? AND w.status = 'done' GROUP BY LOWER(TRIM(e.name)) ORDER BY times DESC, last_date DESC LIMIT ?`, userID, limit)
 	return out
 }
 
@@ -133,7 +133,7 @@ func TopExercises(d *sqlx.DB, userID int64, limit int) []ExerciseTop {
 func ExerciseHistory(d *sqlx.DB, userID int64, name string) []ExerciseEntry {
 	var out []ExerciseEntry
 	_ = d.Select(&out, `SELECT e.*, w.date AS date, w.id AS wid FROM workout_exercises e JOIN workouts w ON w.id = e.workout_id
-		WHERE w.user_id = ? AND LOWER(TRIM(e.name)) = ? ORDER BY w.date, w.id, e.position`,
+		WHERE w.user_id = ? AND w.status = 'done' AND LOWER(TRIM(e.name)) = ? ORDER BY w.date, w.id, e.position`,
 		userID, strings.ToLower(strings.TrimSpace(name)))
 	return out
 }
@@ -148,7 +148,7 @@ func PreviousExercises(d *sqlx.DB, userID int64, w *models.Workout, names []stri
 		}
 		var e ExerciseEntry
 		err := d.Get(&e, `SELECT e.*, w.date AS date, w.id AS wid FROM workout_exercises e JOIN workouts w ON w.id = e.workout_id
-			WHERE w.user_id = ? AND LOWER(TRIM(e.name)) = ? AND w.id <> ? AND (w.date < ? OR (w.date = ? AND w.id < ?))
+			WHERE w.user_id = ? AND w.status = 'done' AND LOWER(TRIM(e.name)) = ? AND w.id <> ? AND (w.date < ? OR (w.date = ? AND w.id < ?))
 			ORDER BY w.date DESC, w.id DESC, e.position LIMIT 1`, userID, key, w.ID, w.Date, w.Date, w.ID)
 		if err == nil {
 			out[key] = e
@@ -161,7 +161,7 @@ func PreviousExercises(d *sqlx.DB, userID int64, w *models.Workout, names []stri
 func WeightSeries(d *sqlx.DB, userID int64, from string) []WeightPoint {
 	var out []WeightPoint
 	_ = d.Select(&out, `SELECT date, MAX(CASE WHEN weight_before > 0 THEN weight_before ELSE weight_after END) AS kg
-		FROM workouts WHERE user_id = ? AND date >= ? AND (weight_before > 0 OR weight_after > 0)
+		FROM workouts WHERE user_id = ? AND status = 'done' AND date >= ? AND (weight_before > 0 OR weight_after > 0)
 		GROUP BY date ORDER BY date`, userID, from)
 	return out
 }

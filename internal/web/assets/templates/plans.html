@@ -92,7 +92,9 @@
   <div class="day">
     <div class="day-head">
       <h2 class="sec">{{if .Label}}{{.Label}}{{else}}Ćwiczenia{{end}}</h2>
-      <a class="btn sm primary" href="/workouts/new?plan={{$p.ID}}&day={{.Label}}">▶ Start</a>
+      <form method="post" action="/live/start">{{template "csrf" $csrf}}
+        <input type="hidden" name="plan" value="{{$p.ID}}"><input type="hidden" name="day" value="{{.Label}}">
+        <button class="btn sm primary" type="submit">▶ Start</button></form>
     </div>
     <div class="card list">
       {{range $i, $it := .Items}}
@@ -108,6 +110,7 @@
   <div class="empty card"><b>Plan jest pusty</b><p class="muted">Dodaj ćwiczenia w edycji planu.</p></div>
   {{end}}
 
+  <p class="muted small center">„▶ Start” uruchamia trening na żywo. <a href="/workouts/new?plan={{$p.ID}}">Wpisz trening z planu po fakcie ›</a></p>
   <div class="row-btns mt">
     <a class="btn primary" href="/plans/{{$p.ID}}/edit">Edytuj</a>
     <form method="post" action="/plans/{{$p.ID}}/active">{{template "csrf" $csrf}}
